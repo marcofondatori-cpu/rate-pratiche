@@ -1,8 +1,10 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { BellRing, Mail } from "lucide-react";
+import { BellRing, Link2Off, Mail } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { formatData } from "@/lib/format";
 import { Checkbox } from "@/components/ui/checkbox";
-import { apiGet, apiPatch, errorMessage } from "@/lib/api";
+import { apiGet, apiPatch, apiPost, errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Cliente, InvioLog, PromemoriaClienteIn } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -36,6 +38,12 @@ export function PromemoriaCliente({ c }: { c: Cliente }) {
 export default function StoricoInvii({ clienteId }: { clienteId: string }) {
   const q = useQuery({ queryKey: ["invii", clienteId], queryFn: () => apiGet<InvioLog[]>(`/clienti/${clienteId}/invii`) });
   const rows = q.data ?? [];
+  const revoca = useMutation({
+    mutationFn: (id: string) => apiPost<InvioLog>(`/invii/${id}/revoca`, {}),
+    onSuccess: () => toast.success("Link revocato: il cliente non può più scaricare il PDF"),
+    onError: (e) => toast.error(errorMessage(e)),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["invii", clienteId] }),
+  });
   return (
     <div className="mt-10" data-testid="storico-invii">
       <h2 className="mb-3 text-xl font-semibold tracking-tight">Email inviate al cliente</h2>
@@ -53,7 +61,29 @@ export default function StoricoInvii({ clienteId }: { clienteId: string }) {
               </span>
               <span className="font-medium">{r.descrizione}</span>
               <span className="inline-flex items-center gap-1 text-muted-foreground"><Mail className="size-3.5" />{r.to}</span>
+              {r.link_stato && (
+                <span
+                  className={cn("rounded-full px-2 py-0.5 text-xs font-medium", r.link_stato === "attivo" ? "bg-emerald-100 text-emerald-900" : r.link_stato === "revocato" ? "bg-rose-100 text-rose-900" : "bg-slate-100 text-slate-600")}
+                  data-testid={`invio-link-stato-${i}`}
+                >
+                  {r.link_stato === "attivo" ? `Link attivo fino al ${formatData(r.link_scade)}` : r.link_stato === "revocato" ? "Link revocato" : "Link scaduto"}
+                </span>
+              )}
               <span className="ml-auto text-xs text-muted-foreground">da {r.inviato_da ?? "—"}</span>
+              {r.link_stato === "attivo" && r.id && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="text-rose-700"
+                  disabled={revoca.isPending}
+                  onClick={() => {
+                    if (window.confirm(`Revocare il link PDF inviato a ${r.to}? Il cliente non potrà più scaricarlo.`)) revoca.mutate(r.id!);
+                  }}
+                  data-testid={`invio-revoca-${i}`}
+                >
+                  <Link2Off className="size-3.5" /> Revoca link
+                </Button>
+              )}
             </li>
           ))}
         </ul>

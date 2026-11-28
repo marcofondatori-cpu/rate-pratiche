@@ -158,3 +158,9 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - GET /api/me restituisce `referente`: nome del referente (collezione referenti) con la stessa email dell'utente. Pagina Clienti: riquadro "Segui N clienti come referente", filtro "I miei clienti / Tutti" (predefinito "I miei" per i collaboratori), righe dei propri clienti evidenziate con etichetta "tuo".
 - Registro attività (collezione `attivita`, lib/attivita.py): registrati pratica creata, rata/rate pagate, pagamento annullato, ricevuta allegata, PDF cartella allegato, cambio stato pratica, con utente e data/ora. GET /api/attivita?cliente_id&utente, GET /api/attivita/utenti. Pagina /attivita (menu "Registro attività", tutti gli utenti dello studio) e sezione in fondo alla scheda cliente.
 - Pagina Clienti: "Invia situazione a tutti" → elenco clienti con email e pratiche aperte, testo unico con {cliente}, invio sequenziale via POST /api/clienti/{id}/invia-piano (sintesi=true) con esito per cliente.
+
+## Sicurezza e link PDF
+- GET /api/documenti/{id}/file (staff) apre PDF di atti, cartelle e ricevute.
+- CORS: solo gli origin in CORS_ORIGINS (app pubblicata + anteprima), allow_credentials=False (accesso via Bearer).
+- ClienteIn.email validata (formato nome@dominio, niente a-capo), salvata in minuscolo; errore 422 con messaggio in italiano.
+- Invii via link: invii_email ha id + link_token; GET /api/clienti/{id}/invii riporta link_stato (attivo/scaduto/revocato) e link_scade; POST /api/invii/{id}/revoca disattiva il link (il link pubblico risponde 404) e lo annota nel registro attività. Gli invii da Gmail hanno il PDF allegato e nessun link.

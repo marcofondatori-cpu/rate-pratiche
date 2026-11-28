@@ -2,7 +2,9 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, EmailStr, Field
+import re
+
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 TipoAtto = Literal["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
 Ente = Literal["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
@@ -23,12 +25,24 @@ def _now() -> datetime:
 
 
 # ---------- Clienti ----------
+EMAIL_RE = re.compile(r"[A-Za-z0-9._%+'-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}")
+
 class ClienteIn(BaseModel):
     ragione_sociale: str = Field(min_length=1)
     codice_fiscale_piva: str = Field(min_length=1)
     email: Optional[str] = None
     referente_studio: Optional[str] = None
     note: Optional[str] = None
+
+    @field_validator("email", mode="before")
+    @classmethod
+    def _email_valida(cls, v):
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        v = str(v).strip()
+        if not EMAIL_RE.fullmatch(v):
+            raise ValueError("Email del cliente non valida: controlla che sia scritta come nome@dominio.it")
+        return v.lower()
 
 
 class Cliente(ClienteIn):
@@ -381,6 +395,9 @@ class PromemoriaClienteIn(BaseModel):
 
 
 class InvioLog(BaseModel):
+    id: Optional[str] = None
+    link_stato: Optional[Literal["attivo", "scaduto", "revocato"]] = None  # solo per invii con link PDF
+    link_scade: Optional[date] = None
     inviato_at: datetime
     tipo: Literal["piano", "promemoria"] = "piano"
     descrizione: str

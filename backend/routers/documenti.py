@@ -198,6 +198,9 @@ async def applica_piano(pratica_id: str, body: ApplicaPianoIn, _: dict = Depends
         "piano_da_agenzia": True}})
     p = await db.pratiche.find_one({"id": pratica_id}, P)
     return PraticaDettaglio(pratica=Pratica(**p), scadenze=await _rows(tutte))
+
+
+@router.get("/documenti/{documento_id}/file")
 async def scarica_documento(documento_id: str, _: dict = Depends(require_staff)):
     doc = await db.documenti.find_one({"id": documento_id}, P)
     if not doc:

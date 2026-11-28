@@ -1,3 +1,4 @@
+import uuid
 """Stampa PDF del piano rate per il cliente e logo dello studio."""
 
 import io
@@ -357,7 +358,7 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
         raise HTTPException(status_code=503, detail="Invio email sospeso: crediti Emergent insufficienti o integrazione disattivata")
     except Exception:
         raise HTTPException(status_code=502, detail="Invio email non riuscito, riprova più tardi")
-    await db.invii_email.insert_one({"cliente_id": cliente_id, "pratica_id": body.pratica_id, "to": to, "reply_to": reply,
+    await db.invii_email.insert_one({"id": str(uuid.uuid4()), "link_token": token, "cliente_id": cliente_id, "pratica_id": body.pratica_id, "to": to, "reply_to": reply,
                                      "tipo": "piano", "descrizione": desc,
                                      "solo_da_pagare": body.solo_da_pagare, "inviato_da": member.get("email"),
                                      "inviato_at": datetime.now(timezone.utc)})
@@ -369,8 +370,8 @@ async def piano_pubblico(token: str):
     """Link inviato al cliente via email: nessun login, token casuale con scadenza."""
     t = await db.pdf_link.find_one({"token": token}, P)
     scade = t["scade_at"].replace(tzinfo=timezone.utc) if t and t["scade_at"].tzinfo is None else (t or {}).get("scade_at")
-    if not t or scade < datetime.now(timezone.utc):
-        raise HTTPException(status_code=404, detail="Collegamento scaduto o non valido")
+    if not t or t.get("revocato") or scade < datetime.now(timezone.utc):
+        raise HTTPException(status_code=404, detail="Collegamento scaduto, revocato o non valido")
     data, nome = await _pdf_invio(t["cliente_id"], t.get("pratica_id"), t.get("solo_da_pagare", False), t.get("sintesi", False))
     return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"'})
 

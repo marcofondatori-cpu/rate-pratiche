@@ -11,6 +11,7 @@ const TONE: Record<string, string> = {
   ricevuta: "bg-teal-100 text-teal-900",
   documento: "bg-slate-100 text-slate-800",
   stato_pratica: "bg-violet-100 text-violet-900",
+  link_revocato: "bg-rose-100 text-rose-900",
 };
 const LABEL: Record<string, string> = {
   pratica_creata: "Pratica caricata",
@@ -19,6 +20,7 @@ const LABEL: Record<string, string> = {
   ricevuta: "Ricevuta",
   documento: "Documento",
   stato_pratica: "Stato",
+  link_revocato: "Link revocato",
 };
 
 export function formatDataOra(iso: string): string {

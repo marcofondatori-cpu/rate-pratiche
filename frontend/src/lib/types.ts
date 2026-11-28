@@ -361,6 +361,9 @@ export interface PromemoriaClienteIn {
 }
 
 export interface InvioLog {
+  id: string | null;
+  link_stato: "attivo" | "scaduto" | "revocato" | null;
+  link_scade: string | null;
   inviato_at: string;
   tipo: "piano" | "promemoria";
   descrizione: string;

@@ -1,6 +1,6 @@
 import io
 import re
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
-from lib.attivita import registra_pratica
+from lib.attivita import registra, registra_pratica
 from lib.auth import require_staff
 from lib.decadenza import aggiorna_decadenze
 from lib.dates import today_iso
@@ -183,8 +183,29 @@ async def storico_invii(cliente_id: str):
     out = []
     async for x in db.invii_email.find({"cliente_id": cliente_id}, P).sort("inviato_at", -1).limit(200):
         desc = x.get("descrizione") or ("Rate da pagare" if x.get("solo_da_pagare") else "Piano di rateizzazione")
-        out.append(InvioLog(inviato_at=x["inviato_at"], tipo=x.get("tipo", "piano"), descrizione=desc, to=x["to"], inviato_da=x.get("inviato_da")))
+        stato, scade = None, None
+        if x.get("link_token"):
+            t = await db.pdf_link.find_one({"token": x["link_token"]}, {"_id": 0, "scade_at": 1, "revocato": 1}) or {}
+            sc = t.get("scade_at")
+            sc = sc.replace(tzinfo=timezone.utc) if sc and sc.tzinfo is None else sc
+            scade = sc.date() if sc else None
+            stato = "revocato" if t.get("revocato") or not sc else "scaduto" if sc < datetime.now(timezone.utc) else "attivo"
+        out.append(InvioLog(id=x.get("id"), link_stato=stato, link_scade=scade, inviato_at=x["inviato_at"], tipo=x.get("tipo", "piano"),
+                            descrizione=desc, to=x["to"], inviato_da=x.get("inviato_da")))
     return out
+
+
+@router.post("/invii/{invio_id}/revoca", response_model=InvioLog)
+async def revoca_link(invio_id: str, member: dict = Depends(require_staff)):
+    """Disattiva subito il link PDF di un invio: il cliente non potrà più scaricarlo."""
+    x = await db.invii_email.find_one({"id": invio_id}, P)
+    if not x or not x.get("link_token"):
+        raise HTTPException(status_code=404, detail="Invio senza link PDF da revocare")
+    await db.pdf_link.update_one({"token": x["link_token"]}, {"$set": {"revocato": True, "revocato_da": member.get("email"),
+                                                                     "revocato_at": datetime.now(timezone.utc)}})
+    await registra(member, "link_revocato", f"Link PDF revocato · {x.get('descrizione', 'invio')} a {x['to']}", x["cliente_id"], x.get("pratica_id"))
+    return InvioLog(id=invio_id, link_stato="revocato", inviato_at=x["inviato_at"], tipo=x.get("tipo", "piano"),
+                    descrizione=x.get("descrizione") or "Piano di rateizzazione", to=x["to"], inviato_da=x.get("inviato_da"))
 
 
 @router.post("/clienti/trova-o-crea", response_model=Cliente)

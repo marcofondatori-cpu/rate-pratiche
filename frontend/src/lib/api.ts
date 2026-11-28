@@ -95,7 +95,10 @@ export function errorMessage(err: unknown, fallback = "Operazione non riuscita")
   if (err instanceof ApiError) {
     const b = err.body as { detail?: unknown } | null;
     if (typeof b?.detail === "string") return b.detail;
-    if (Array.isArray(b?.detail)) return "Controlla i campi obbligatori";
+    if (Array.isArray(b?.detail)) {
+      const msg = (b.detail as { msg?: unknown }[]).map((d) => (typeof d?.msg === "string" ? d.msg : "")).find((m) => m.startsWith("Value error, "));
+      return msg ? msg.replace("Value error, ", "") : "Controlla i campi obbligatori";
+    }
   }
   return fallback;
 }

@@ -142,6 +142,7 @@ export interface ScadenzaRow extends Scadenza {
   numero_atto: string;
   ente: Ente;
   pagata_in_ritardo: boolean;
+  ricevuta_id: string | null;
 }
 
 export interface PagamentoIn {
@@ -192,6 +193,8 @@ export interface Documento {
   cliente_id: string | null;
   caricato_da: string | null;
   uploaded_at: string;
+  cartella_numero: string | null;
+  scadenza_id: string | null;
 }
 
 export interface EstrazioneCliente {
@@ -348,4 +351,12 @@ export interface InvioLog {
   descrizione: string;
   to: string;
   inviato_da: string | null;
+}
+
+export interface ImportJob {
+  id: string;
+  filename: string;
+  stato: "in_corso" | "completato" | "errore";
+  risultato: ImportazioneOut | null;
+  errore: string | null;
 }

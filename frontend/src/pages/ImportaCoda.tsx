@@ -1,3 +1,4 @@
+import { importaDocumento } from "@/lib/importa";
 import { useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
@@ -5,7 +6,7 @@ import { AlertCircle, CheckCircle2, FileText, Loader2, SkipForward, UploadCloud 
 import { Button } from "@/components/ui/button";
 import PageHeader from "@/components/PageHeader";
 import PraticaWizard from "@/components/PraticaWizard";
-import { apiUpload, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import type { ImportazioneOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -50,7 +51,7 @@ export default function ImportaCoda() {
       for (let n = queue.shift(); n; n = queue.shift()) {
         patch(n.item.key, { stato: "lettura" });
         try {
-          const r = await apiUpload<ImportazioneOut>("/documenti/importa", n.file);
+          const r = await importaDocumento(n.file);
           patch(n.item.key, { stato: "pronto", result: r });
         } catch (e) {
           patch(n.item.key, { stato: "errore", errore: errorMessage(e, "Lettura non riuscita") });

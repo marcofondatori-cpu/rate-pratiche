@@ -1,14 +1,19 @@
+import asyncio
 import base64
+import logging
 import re
+from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 
 from lib.auth import require_staff
 from lib.db import db
 from lib.estrazione import estrai_atto
-from models.schemas import ApplicaPianoIn, Cliente, ConfrontoOut, Documento, ImportazioneOut, Pratica, PraticaDettaglio, Scadenza
+from models.schemas import ApplicaPianoIn, Cliente, ConfrontoOut, Documento, ImportazioneOut, ImportJob, Pratica, PraticaDettaglio, Scadenza
 from routers.studio import _rows
 
 router = APIRouter()
@@ -44,10 +49,45 @@ async def _store(data: bytes, mime: str, name: str, member: dict, **link) -> Doc
     return doc
 
 
-@router.post("/documenti/importa", response_model=ImportazioneOut)
+@router.post("/documenti/importa", response_model=ImportJob, status_code=202)
 async def importa_documento(file: UploadFile = File(...), member: dict = Depends(require_staff)):
-    """Salva il file e lo fa leggere all'AI. Nulla viene creato: il frontend mostra i dati per la revisione."""
+    """Avvia la lettura AI in background e restituisce subito un job da interrogare.
+    I documenti lunghi (es. accoglimenti ADER con 84 rate) richiedono 1-3 minuti: una richiesta sincrona
+    veniva interrotta dal proxy della preview/produzione prima della risposta."""
     data, mime, name = await _read_upload(file)
+    job = ImportJob(filename=name)
+    await db.import_jobs.insert_one({**job.model_dump(), "creato_da": member.get("email"), "created_at": datetime.now(timezone.utc)})
+    task = asyncio.create_task(_esegui_import(job.id, data, mime, name, member))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
+    return job
+
+
+@router.get("/documenti/importa/{job_id}", response_model=ImportJob)
+async def stato_import(job_id: str, _: dict = Depends(require_staff)):
+    j = await db.import_jobs.find_one({"id": job_id}, P)
+    if not j:
+        raise HTTPException(status_code=404, detail="Importazione non trovata")
+    if j["stato"] == "in_corso" and datetime.now(timezone.utc) - j["created_at"].replace(tzinfo=timezone.utc) > timedelta(minutes=8):
+        j["stato"], j["errore"] = "errore", "La lettura si è interrotta. Riprova a caricare il documento."
+    return ImportJob(**j)
+
+
+_TASKS: set = set()
+
+
+async def _esegui_import(job_id: str, data: bytes, mime: str, name: str, member: dict) -> None:
+    try:
+        out = await _importa(data, mime, name, member)
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "completato", "risultato": out.model_dump(mode="json")}})
+    except HTTPException as e:
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": e.detail}})
+    except Exception:
+        logging.getLogger(__name__).exception("importazione %s fallita", job_id)
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": "Errore imprevisto nella lettura del documento. Riprova."}})
+
+
+async def _importa(data: bytes, mime: str, name: str, member: dict) -> ImportazioneOut:
     try:
         estrazione = await estrai_atto(mime, base64.b64encode(data).decode())
     except RuntimeError:
@@ -71,12 +111,19 @@ async def list_documenti(pratica_id: str, _: dict = Depends(require_staff)):
 
 
 @router.post("/pratiche/{pratica_id}/documenti", response_model=Documento, status_code=201)
-async def allega_documento(pratica_id: str, file: UploadFile = File(...), member: dict = Depends(require_staff)):
+async def allega_documento(pratica_id: str, file: UploadFile = File(...), cartella_numero: Optional[str] = Form(None),
+                           scadenza_id: Optional[str] = Form(None), member: dict = Depends(require_staff)):
+    """Allegato generico, PDF di una cartella del piano (cartella_numero) o ricevuta di una rata (scadenza_id)."""
     p = await db.pratiche.find_one({"id": pratica_id}, P)
     if not p:
         raise HTTPException(status_code=404, detail="Pratica non trovata")
+    if cartella_numero and cartella_numero not in {c["numero"] for c in p.get("cartelle", [])}:
+        raise HTTPException(status_code=422, detail="Cartella non presente nell'elenco della pratica")
+    if scadenza_id and not await db.scadenze.find_one({"id": scadenza_id, "pratica_id": pratica_id}, {"_id": 1}):
+        raise HTTPException(status_code=422, detail="Rata non appartenente alla pratica")
     data, mime, name = await _read_upload(file)
-    return await _store(data, mime, name, member, pratica_id=pratica_id, cliente_id=p["cliente_id"])
+    link = {"cartella_numero": cartella_numero, "scadenza_id": scadenza_id}
+    return await _store(data, mime, name, member, pratica_id=pratica_id, cliente_id=p["cliente_id"], **{k: v for k, v in link.items() if v})
 
 
 @router.post("/pratiche/{pratica_id}/confronta", response_model=ConfrontoOut)

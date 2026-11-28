@@ -141,6 +141,7 @@ class ScadenzaRow(Scadenza):
     numero_atto: str
     ente: Ente
     pagata_in_ritardo: bool = False  # pagata dopo la data di scadenza
+    ricevuta_id: Optional[str] = None  # documento ricevuta allegato
 
 
 class PagamentoIn(BaseModel):
@@ -190,6 +191,8 @@ class Documento(BaseModel):
     size: int
     pratica_id: Optional[str] = None
     cliente_id: Optional[str] = None
+    cartella_numero: Optional[str] = None  # PDF della singola cartella del piano ADER
+    scadenza_id: Optional[str] = None  # ricevuta di pagamento (pagoPA/F24) della rata
     caricato_da: Optional[str] = None
     uploaded_at: datetime = Field(default_factory=_now)
 
@@ -371,3 +374,11 @@ class InvioLog(BaseModel):
 
 
 PraticaIn.model_rebuild()
+
+
+class ImportJob(BaseModel):
+    id: str = Field(default_factory=_uuid)
+    filename: str
+    stato: Literal["in_corso", "completato", "errore"] = "in_corso"
+    risultato: Optional[ImportazioneOut] = None
+    errore: Optional[str] = None

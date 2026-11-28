@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import DecadenzaPanel from "@/components/DecadenzaPanel";
 import FieldSelect from "@/components/FieldSelect";
 import PageHeader from "@/components/PageHeader";
+import ReportMensile from "@/components/ReportMensile";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
@@ -95,6 +96,7 @@ export default function Dashboard() {
         description="Tutte le rate di avvisi, cartelle e rottamazioni dei clienti dello studio, ordinate per scadenza più vicina."
         actions={
           <>
+            <ReportMensile oggi={r?.oggi} />
             <Button variant="outline" onClick={exportExcel} disabled={exporting} data-testid="btn-esporta-excel">
               <Download className="size-4" /> {exporting ? "Esportazione…" : "Esporta Excel"}
             </Button>

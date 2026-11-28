@@ -45,6 +45,8 @@ async def _rows(scadenze: list[dict]) -> list[ScadenzaRow]:
     cids = list({p["cliente_id"] for p in pratiche.values()})
     clienti = {c["id"]: c for c in await db.clienti.find({"id": {"$in": cids}}, P).to_list(10000)}
     oggi, tra7 = _date_window()
+    paid = [s["id"] for s in scadenze if s["stato"] == "Pagata"]
+    ricevute = {d["scadenza_id"]: d["id"] async for d in db.documenti.find({"scadenza_id": {"$in": paid}}, {"_id": 0, "id": 1, "scadenza_id": 1})} if paid else {}
     out = []
     for s in scadenze:
         p = pratiche.get(s["pratica_id"])
@@ -58,6 +60,7 @@ async def _rows(scadenze: list[dict]) -> list[ScadenzaRow]:
             **{**s, "stato": stato}, badge=_badge(s, oggi, tra7), numero_rate=p["numero_rate"],
             cliente_id=c["id"], ragione_sociale=c["ragione_sociale"], referente_studio=c.get("referente_studio"),
             tipo_atto=p["tipo_atto"], numero_atto=p["numero_atto"], ente=p["ente"],
+            ricevuta_id=ricevute.get(s["id"]),
             pagata_in_ritardo=bool(s["stato"] == "Pagata" and s.get("data_pagamento") and s["data_pagamento"] > s["data_scadenza_effettiva"]),
         ))
     return out

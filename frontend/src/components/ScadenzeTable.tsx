@@ -6,6 +6,7 @@ import { CheckCheck, Undo2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import PayDialog from "@/components/PayDialog";
+import RicevutaRata from "@/components/RicevutaRata";
 import StatusBadge from "@/components/StatusBadge";
 import { apiPost, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
@@ -117,6 +118,8 @@ export default function ScadenzeTable({ rows, loading, error, showCliente = true
                 </TableCell>
                 <TableCell className="text-right">
                   {r.stato === "Pagata" ? (
+                    <span className="inline-flex items-center gap-1">
+                    <RicevutaRata r={r} />
                     <Button
                       size="sm"
                       variant="ghost"
@@ -127,6 +130,7 @@ export default function ScadenzeTable({ rows, loading, error, showCliente = true
                     >
                       <Undo2 className="size-3.5" /> Annulla
                     </Button>
+                    </span>
                   ) : (
                     <Button size="sm" variant="outline" onClick={() => setPaying(r)} data-testid="btn-segna-pagata">
                       <CheckCheck className="size-3.5" /> Segna come pagata

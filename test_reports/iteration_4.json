@@ -1,0 +1,77 @@
+{
+  "iteration": 4,
+  "mode": "retest",
+  "summary": "New briefing (different scope from iterations 1-3): verifies the customer-reported ADER accoglimento PDF loading-error bug fix (background import job + polling), the new async /documenti/importa job API, the pre-existing import queue, cartella PDF link + ricevute attachment, and the monthly report. Added 3 new backend test files (9 new tests) and 3 new browser checks; re-ran 2 pre-existing browser checks by name (importa-multipla-regressione, and report-mensile-popover-download also re-run against the public preview URL). Full backend suite: 38/38 passed. The customer_case was reproduced end-to-end with the real /tmp/ader/acc.pdf file in /pratiche/nuova: upload showed the waiting state, then after ~100s the import banner appeared with no loading error, step 2 prefilled exactly as expected (Cartella Esattoriale / ADER / 189085 / 70.957,52 / 84 rate Mensile) and step 3 showed 'Usa il piano scritto nel documento (84 rate)' checked with rata 1 = 899,19 EUR on 17/07/2026 - Salva was never pressed, so the real BELLAGIO SRL cliente was not touched.",
+  "passed": 8,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Customer bug: uploading the ADER accoglimento PDF gave a loading error",
+      "name": "nuova-pratica-import-ader-pdf",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Uploaded /tmp/ader/acc.pdf via importa-documento-input in /pratiche/nuova; button showed 'Lettura...' waiting state; import-review-banner appeared after ~100s (within the 240s allowance, no proxy/loading error); step 2 (Dati dell'atto): tipo 'Cartella Esattoriale', ente 'ADER', numero atto contains 189085, importo '70957,52'; step 3: usa-piano-documento-check aria-checked=true with label '84 rate'; anteprima-rata-1 shows 17/07/2026 and 899,19 EUR; Salva was never clicked (real BELLAGIO SRL cliente untouched)."
+    },
+    {
+      "criterion": "Async import API",
+      "name": "test_tscheck_documenti_importa_async.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /documenti/importa (tiny PNG, multipart) -> 202 {id, stato:'in_corso'}; polled GET /documenti/importa/{id} until stato in {completato, errore} (completato with risultato.estrazione+documento present); GET /documenti/importa/this-id-does-not-exist -> 404; POST /documenti/importa with a .txt file -> 4xx (415)"
+    },
+    {
+      "criterion": "Import queue still works",
+      "name": "importa-multipla-regressione",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "First rerun failed advancing the SECOND queued item from 'Dati dell'atto' to 'Anteprima piano' after btn-anteprima-rate click (timing of the wizard remount, not an app bug); rerun with a fresh Clerk ticket passed cleanly end-to-end: both avviso_test.png + rottamazione_test.png moved from reading -> 'da rivedere' -> reviewed -> coda-completata '2 pratiche salvate', dashboard filters/export unaffected"
+    },
+    {
+      "criterion": "Cartella PDF link and ricevute (API)",
+      "name": "test_tscheck_cartella_pdf_ricevute.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "TEST_ Cartella Esattoriale pratica with cartelle=[{numero:'TEST123'}]; POST /pratiche/{id}/documenti form cartella_numero=TEST123 -> 201, doc.cartella_numero='TEST123'; cartella_numero='NON_ESISTE_999' -> 422; paid rata + form scadenza_id upload -> 201, then GET /clienti/{id} shows that ScadenzaRow.ricevuta_id == the new documento id; scadenza_id not belonging to the pratica -> 422"
+    },
+    {
+      "criterion": "Cartella PDF link and ricevute (UI)",
+      "name": "cartella-link-e-ricevuta-ui",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "TEST_ cliente+Cartella Esattoriale pratica (cartella TEST123) created via authenticated API fixture; attached a PDF via cartella-allega-0 -> cartella-apri-0 link appeared showing 'TEST123'; paid rata 1 via API then uploaded a receipt via btn-allega-ricevuta -> btn-vedi-ricevuta button appeared"
+    },
+    {
+      "criterion": "Report mensile (API 422 on invalid month)",
+      "name": "test_tscheck_report_mensile.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /report/mensile.pdf?mese=2026-06 -> 200 application/pdf; GET /report/mensile.pdf?mese=2026-13 -> 422"
+    },
+    {
+      "criterion": "Report mensile (UI popover + download)",
+      "name": "report-mensile-popover-download",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-run twice (localhost, then against the public preview URL https://rate-pratiche--8gho0jxk.preview.emergentagent.com) - both passed: btn-report-mensile opens report-mensile-popover with a month input; setting 2026-06 and clicking btn-scarica-report triggered a real download named report_2026-06.pdf"
+    },
+    {
+      "criterion": "Regression spot-check: full backend suite stable after adding 3 new test files",
+      "name": "full backend pytest suite",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest -q -> 38 passed in 16.28s (29 pre-existing + 9 new), no regressions"
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "importa-multipla-regressione failed once on rerun with a timing issue advancing the 2nd queued wizard from step 2 to step 3 (btn-anteprima-rate click right after the wizard remounted for the next item); passed cleanly on immediate rerun with a fresh Clerk ticket. Classified as flaky, not an app bug - no main-agent action needed, but worth a small UI settle-wait if this recurs."
+  ],
+  "retest_needed": false,
+  "notes": [
+    "customer_case fully reproduced and confirmed FIXED: the real /tmp/ader/acc.pdf (Accoglimento_AR089189085.pdf, 84 rate ADER) now completes the background import without any proxy/loading error, and all prefilled values (tipo, ente, numero atto, importo, cadenza, 84 rate, rata 1 = 899,19 EUR on 17/07/2026) match exactly what the briefing specified. The matched real cliente (BELLAGIO SRL) was never saved/modified - Salva was not pressed.",
+    "All TEST_/tscheck- fixtures created by this iteration's backend tests and browser checks use TEST_ prefixed ragione_sociale/numero_atto and randomised CFs; no cleanup script was run (per fixture-discipline rules) but nothing outside this iteration's own namespace was touched.",
+    "Clerk sign-in tickets are single-use; make_test_users.py was re-run before every browser check in this session to avoid 'token already used' false failures.",
+    "Matrix had 5 criteria; covered with 8 artifacts (3 backend-only/API, 2 criteria with both backend+browser, 1 browser-only for the pure UI customer_case flow) plus 1 regression spot-check of the full suite.",
+    "0 real bugs found this iteration; the only non-passed result (importa-multipla-regressione, 1 attempt) was confirmed flaky on rerun."
+  ]
+}

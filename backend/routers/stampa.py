@@ -85,12 +85,12 @@ def _header(logo: Optional[dict], titolo: str, sottotitolo: str) -> list:
     if logo:
         ir = ImageReader(io.BytesIO(bytes(logo["data"])))
         w, h = ir.getSize()
-        hh = 16 * mm
-        ww = min(60 * mm, hh * w / h)
+        hh = 22 * mm
+        ww = min(80 * mm, hh * w / h)
         left = Image(io.BytesIO(bytes(logo["data"])), width=ww, height=ww * h / w)
     else:
         left = Paragraph(STUDIO, ParagraphStyle("lg", fontName="Helvetica-Bold", fontSize=15, textColor=NAVY))
-    top = Table([[left, Paragraph(STUDIO if logo else "", studio)]], colWidths=[100 * mm, 80 * mm])
+    top = Table([[left, Paragraph("", studio)]], colWidths=[100 * mm, 80 * mm])  # il logo contiene già il nome
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                              ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("LINEBELOW", (0, 0), (-1, 0), 1.2, NAVY),
                              ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
@@ -288,3 +288,63 @@ async def piano_pubblico(token: str):
         raise HTTPException(status_code=404, detail="Collegamento scaduto o non valido")
     data, nome = await build_pdf(t["cliente_id"], t.get("pratica_id"), t.get("solo_da_pagare", False))
     return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"'})
+
+
+# ---------- Report mensile dello studio ----------
+@router.get("/report/mensile.pdf", dependencies=[Depends(require_staff)])
+async def report_mensile(mese: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+    y, m = map(int, mese.split("-"))
+    inizio = f"{mese}-01"
+    fine = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).isoformat()
+    oggi = today_iso()
+    pagate = await _rows(await db.scadenze.find({"stato": "Pagata", "data_pagamento": {"$gte": inizio, "$lte": fine}}, P)
+                         .sort("data_pagamento", 1).to_list(5000))
+    in_mese = await _rows(await db.scadenze.find({"data_scadenza_effettiva": {"$gte": inizio, "$lte": fine}}, P)
+                          .sort("data_scadenza_effettiva", 1).to_list(5000))
+    scadute = await _rows(await db.scadenze.find({"stato": {"$ne": "Pagata"}, "data_scadenza_effettiva": {"$lt": oggi}}, P)
+                          .sort("data_scadenza_effettiva", 1).to_list(5000))
+    logo = await db.impostazioni.find_one({"key": "logo"})
+    nomi = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"]
+    story = _header(logo, f"Report mensile · {nomi[m - 1]} {y}", f"Situazione dello studio al {_d(oggi)}")
+    sec = ParagraphStyle("sec", fontName="Helvetica-Bold", fontSize=11.5, leading=15, textColor=NAVY, spaceBefore=6)
+    vuoto = ParagraphStyle("v", fontName="Helvetica", fontSize=9, textColor=GRIGIO)
+    da_pagare_mese = [r for r in in_mese if r.stato != "Pagata"]
+    story += [_box_totali([("Incassato nel mese", _eur(sum(r.importo_rata for r in pagate))),
+                           ("In scadenza nel mese", _eur(sum(r.importo_rata for r in in_mese))),
+                           ("Ancora da pagare nel mese", _eur(sum(r.importo_rata for r in da_pagare_mese))),
+                           ("Scadute non pagate", f"{len(scadute)} · {_eur(sum(r.importo_rata for r in scadute))}")]), Spacer(1, 5 * mm)]
+
+    def tabella(rows, data_col: str, titolo: str):
+        out = [Paragraph(f"{titolo} ({len(rows)})", sec), Spacer(1, 2 * mm)]
+        if not rows:
+            return out + [Paragraph("Nessuna rata.", vuoto), Spacer(1, 4 * mm)]
+        cell = ParagraphStyle("c", fontName="Helvetica", fontSize=8, leading=10)
+        data = [["Data", "Cliente", "Atto", "Rata", "Importo", "Stato"]]
+        for r in rows:
+            stato = f"Pagata {_d(r.data_pagamento)}" if r.stato == "Pagata" else ("Scaduta" if r.data_scadenza_effettiva < oggi else "Da pagare")
+            data.append([_d(getattr(r, data_col)), Paragraph(r.ragione_sociale, cell), Paragraph(f"{r.tipo_atto} n. {r.numero_atto}", cell),
+                         f"{r.numero_rata}/{r.numero_rate}", _eur(r.importo_rata), stato])
+        t = Table(data, colWidths=[20 * mm, 46 * mm, 50 * mm, 15 * mm, 24 * mm, 25 * mm], repeatRows=1)
+        t.setStyle(TableStyle([("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8), ("FONT", (0, 1), (-1, -1), "Helvetica", 8),
+                               ("BACKGROUND", (0, 0), (-1, 0), NAVY), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+                               ("ALIGN", (4, 0), (4, -1), "RIGHT"), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+                               ("LINEBELOW", (0, 1), (-1, -1), 0.3, colors.HexColor("#E2E8F0"))]))
+        return out + [t, Spacer(1, 6 * mm)]
+
+    story += tabella(pagate, "data_pagamento", "Incassi del mese")
+    story += tabella(in_mese, "data_scadenza_effettiva", "Rate in scadenza nel mese")
+    story += tabella(scadute, "data_scadenza_effettiva", "Rate scadute non pagate (tutte)")
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(GRIGIO)
+        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · report interno")
+        canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
+                      title=f"Report {mese}", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+    return Response(content=buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="report_{mese}.pdf"'})

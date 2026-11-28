@@ -68,9 +68,10 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
 }
 
 // Multipart upload (FormData sets its own Content-Type boundary).
-export async function apiUpload<T>(path: string, file: File): Promise<T> {
+export async function apiUpload<T>(path: string, file: File, fields?: Record<string, string>): Promise<T> {
   const fd = new FormData();
   fd.append("file", file);
+  for (const [k, v] of Object.entries(fields ?? {})) fd.append(k, v);
   const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: fd });
   if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
   return (await res.json()) as T;

@@ -91,6 +91,21 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Wizard step 3: se l'AI ha letto un piano completo (>1 rata con data+importo) compare la casella "Usa il piano scritto nel documento (N rate)", spuntata di default; togliendola si vede il ricalcolo dell'app.
 - Prompt AI: accoglimento ADER = una pratica, numero_atto = identificativo istanza, importo_totale = importo complessivo rateizzato, cartelle = documenti elencati. Verificato su Accoglimento_AR089189085 (84 rate, 2 cartelle, 70.957,52 €).
 
+## Importazione documenti asincrona (fix errore caricamento accoglimento ADER)
+- POST /api/documenti/importa → 202 ImportJob {id, stato in_corso}; lettura AI in background (collection import_jobs). GET /api/documenti/importa/{id} → stato in_corso|completato|errore, risultato = ImportazioneOut. Job "in_corso" da oltre 8 minuti → errore.
+- Frontend lib/importa.ts importaDocumento(file): upload + polling ogni 2,5 s (max 9 min), usato da ImportaDocumento e ImportaCoda.
+- Motivo: l'accoglimento ADER con 84 rate richiede ~95 s di lettura; la richiesta sincrona veniva chiusa dal proxy prima della risposta.
+
+## Allegati collegati: cartelle e ricevute
+- Documento.cartella_numero / Documento.scadenza_id. POST /api/pratiche/{id}/documenti accetta i campi form opzionali cartella_numero (deve essere nell'elenco cartelle della pratica, altrimenti 422) e scadenza_id (rata della pratica, altrimenti 422).
+- Card pratica → Cartelle comprese: graffetta per allegare il PDF della singola cartella; il numero diventa un link che apre il PDF.
+- ScadenzaRow.ricevuta_id: nelle rate pagate pulsante "Ricevuta" (carica pagoPA/F24, poi la apre).
+
+## Report mensile
+- GET /api/report/mensile.pdf?mese=YYYY-MM (422 se formato errato): incassi del mese (per data pagamento), rate in scadenza nel mese, tutte le rate scadute non pagate, con logo. Pulsante "Report mensile" nello Scadenziario (scelta del mese).
+- Logo Atena Consulting caricato in impostazioni (key logo) il 28/11/2026.
+- Importazione multipla: la coda usa lo stesso wizard, quindi la casella "Usa il piano scritto nel documento" vale anche per più accoglimenti ADER.
+
 ## Pagamenti in ritardo
 - ScadenzaRow.pagata_in_ritardo = pagata con data_pagamento > data_scadenza_effettiva → etichetta "in ritardo" in tabella.
 - lib/decadenza.limite_rata: termine consentito per regola (tolleranza: +gg, quinquies intermedie: scadenza; rata_successiva: 1ª/ultima +gg, altre = scadenza rata successiva; n_rate/nessuna: nessun termine). Rate pagate oltre il termine → SOLO avviso "attenzione" nel pannello decadenza/email ("verifica la decadenza"); nessun cambio di stato automatico (scelta utente).

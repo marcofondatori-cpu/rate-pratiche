@@ -1,8 +1,9 @@
+import { importaDocumento } from "@/lib/importa";
 import { useRef, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { FileScan, Loader2, UploadCloud } from "lucide-react";
-import { apiUpload, errorMessage } from "@/lib/api";
+import { errorMessage } from "@/lib/api";
 import type { ImportazioneOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -13,7 +14,7 @@ export default function ImportaDocumento({ onEstratto }: { onEstratto: (r: Impor
   const [drag, setDrag] = useState(false);
   const [nome, setNome] = useState("");
   const importa = useMutation({
-    mutationFn: (f: File) => apiUpload<ImportazioneOut>("/documenti/importa", f),
+    mutationFn: (f: File) => importaDocumento(f),
     onSuccess: (r) => onEstratto(r), // the review banner confirms it; a toast would cover the wizard buttons
     onError: (e) => toast.error(errorMessage(e, "Lettura del documento non riuscita")),
   });

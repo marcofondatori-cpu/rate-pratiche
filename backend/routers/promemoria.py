@@ -15,9 +15,9 @@ from lib.auth import require_role, require_staff, require_studio_completo
 from lib.dates import today_iso
 from lib.avvisi import avvisi_fine_prova, riepilogo_mensile
 from lib.db import db, imposta_studio, raw_db
-from lib.promemoria import esegui_promemoria
+from lib.promemoria import esegui_promemoria, riepilogo_settimanale
 from lib.google import CAL_NOME, SHEET_TITOLO, calendar_attivo, sheets_attivo, sincronizza_calendario, sincronizza_sheets
-from models.schemas import EsitoPromemoria, Referente, ReferenteIn, StatoCalendario, StatoSheets
+from models.schemas import EsitoPromemoria, EsitoSettimanale, Referente, ReferenteIn, StatoCalendario, StatoSheets
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -118,6 +118,49 @@ async def cron_riepilogo_mensile(request: Request):
         return {"status": "duplicate"}
     _bg(_run_mensile(mese))
     return {"status": "accepted"}
+
+
+async def _run_settimanale(chiave: str) -> None:
+    try:
+        async for st in raw_db.studi.find({"stato": "attivo"}, {"_id": 0}):  # ogni studio con i suoi dati
+            imposta_studio(st["id"], st["nome"])
+            try:
+                await riepilogo_settimanale()
+            except Exception:
+                logger.exception("riepilogo settimanale studio %s fallito", st["id"])
+    except Exception:
+        logger.exception("riepilogo settimanale %s fallito", chiave)
+        await db.cron_runs.update_one({"key": chiave}, {"$set": {"key": f"{chiave}-fallito-{uuid.uuid4()}"}})
+
+
+@router.post("/cron/settimanale", status_code=202)
+async def cron_settimanale(request: Request):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    secret = os.environ.get("WEBHOOK_CRON_SECRET", "")
+    auth = request.headers.get("authorization", "")
+    token = auth[7:] if auth.lower().startswith("bearer ") else ""
+    if not secret or not token or not hmac.compare_digest(token.encode(), secret.encode()):
+        return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+    try:
+        env = _Envelope(**(await request.json()))
+    except Exception:
+        return JSONResponse(status_code=400, content={"detail": "invalid body"})
+    run_id = request.headers.get("x-webhook-id") or env.run_id or str(uuid.uuid4())
+    chiave = f"settimanale-{today_iso()}"
+    try:  # idempotenza: un solo invio per lunedì
+        await db.cron_runs.insert_one({"key": chiave, "run_id": run_id, "at": datetime.now(timezone.utc)})
+    except DuplicateKeyError:
+        return {"status": "duplicate"}
+    _bg(_run_settimanale(chiave))
+    return {"status": "accepted"}
+
+
+@router.post("/promemoria/settimanale/prova", response_model=EsitoSettimanale)
+async def settimanale_prova(admin: dict = Depends(require_role("admin"))):
+    """Invia SOLO all'admin che clicca il riepilogo settimanale, per vedere come arriva."""
+    if not admin.get("email"):
+        raise HTTPException(status_code=400, detail="Il tuo account non ha un'email")
+    return EsitoSettimanale(**await riepilogo_settimanale(solo_a=admin["email"]))
 
 
 @router.post("/cron/promemoria", status_code=202)

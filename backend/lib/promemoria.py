@@ -238,3 +238,28 @@ async def esegui_promemoria(solo_a: str | None = None) -> dict:
     await db.promemoria_log.insert_one(dict(esito))
     logger.info("promemoria %s: %d inviati, %d errori", oggi, len(inviati), len(errori))
     return esito
+
+
+async def riepilogo_settimanale(solo_a: str | None = None) -> dict:
+    """Lunedì mattina, agli admin dello studio corrente: rate della settimana (oggi → +7), rate in ritardo
+    e pratiche a rischio decadenza. Stesso modello del riepilogo giornaliero."""
+    oggi = today_iso()
+    tra7 = (date.fromisoformat(oggi) + timedelta(days=7)).isoformat()
+    rows = await _rate_aperte(oggi, tra7)
+    rischio = [d for d in await aggiorna_decadenze() if d.livello == "attenzione"]
+    settimana = [r for r in rows if not r["ritardo"]]
+    admins = [solo_a] if solo_a else [u["email"] async for u in db.users.find(
+        {"role": "admin", "studio_id": studio_corrente(), "email": {"$nin": [None, ""]}, **IN_ENV}, {"email": 1})]
+    subject = (f"La settimana dello studio dal {_it(oggi)}: {len(settimana)} rate in scadenza, "
+               f"{len(rischio)} pratiche a rischio")
+    intro = f"Rate da pagare dal {_it(oggi)} al {_it(tra7)}, rate già scadute e pratiche a rischio decadenza."
+    html = _render("Riepilogo della settimana", intro, rows, True, rischio)
+    inviati, errori = [], []
+    for to in admins:
+        try:
+            await send_email(to=to, subject=subject, html=html)
+            inviati.append(to)
+        except Exception as e:  # un destinatario fallito non blocca gli altri
+            errori.append(f"{to}: {type(e).__name__}")
+    logger.info("riepilogo settimanale %s: %d inviati, %d errori", oggi, len(inviati), len(errori))
+    return {"inviati": inviati, "errori": errori, "rate_settimana": len(settimana), "pratiche_rischio": len(rischio)}

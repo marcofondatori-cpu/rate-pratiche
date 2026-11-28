@@ -14,3 +14,11 @@ crons:
     endpoint: "{{BASE_URL}}/api/cron/riepilogo-mensile"
     method: POST
     enabled: true
+  - name: riepilogo-settimanale
+    description: "Ogni lunedì alle 7:30 (Roma): agli amministratori di ogni studio le rate della settimana, quelle in ritardo e le pratiche a rischio"
+    cron: "30 7 * * 1"
+    timezone: "Europe/Rome"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/settimanale"
+    method: POST
+    enabled: true

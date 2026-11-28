@@ -507,3 +507,10 @@ export interface StatoSheets {
   righe: number;
   errore: string | null;
 }
+
+export interface EsitoSettimanale {
+  inviati: string[];
+  errori: string[];
+  rate_settimana: number;
+  pratiche_rischio: number;
+}

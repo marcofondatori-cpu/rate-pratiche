@@ -78,9 +78,19 @@ export default function Procedure() {
                 <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900" data-testid="anteprima-pratiche-rischio">
                   {decadenze.data ? `${rischio} ${rischio === 1 ? "pratica" : "pratiche"}` : "…"}
                 </p>
-                <p className="text-xs tabular-nums text-muted-foreground" data-testid="anteprima-rate-ritardo">
-                  {riepilogo.data ? `${riepilogo.data.rate_in_ritardo} rate in ritardo` : ""}
-                </p>
+                <p className="text-xs text-muted-foreground">{rischio > 0 ? "da controllare subito" : "nessuna pratica"}</p>
+              </button>
+              <button
+                type="button"
+                onClick={() => entra(`?stato=${encodeURIComponent("In ritardo")}`)}
+                className="col-span-2 flex items-center justify-between rounded-lg bg-amber-50 px-3 py-2.5 text-left ring-amber-300 transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:ring-2"
+                title="Apri lo scadenziario con le rate scadute e non pagate"
+                data-testid="anteprima-ritardo-link"
+              >
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-amber-900">Rate scadute non pagate</span>
+                <span className="text-sm font-semibold tabular-nums text-slate-900" data-testid="anteprima-rate-ritardo">
+                  {riepilogo.data ? `${riepilogo.data.rate_in_ritardo} · ${formatEuro(riepilogo.data.totale_in_ritardo)}` : "…"}
+                </span>
               </button>
             </div>
           ) : null}

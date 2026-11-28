@@ -530,3 +530,10 @@ class StatoSheets(BaseModel):
     ultima_sync: Optional[datetime] = None
     righe: int = 0
     errore: Optional[str] = None
+
+
+class EsitoSettimanale(BaseModel):
+    inviati: list[str]
+    errori: list[str]
+    rate_settimana: int
+    pratiche_rischio: int

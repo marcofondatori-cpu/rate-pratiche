@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { MailCheck, Plus, Send } from "lucide-react";
+import { CalendarDays, MailCheck, Plus, Send } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -9,7 +9,7 @@ import PageHeader from "@/components/PageHeader";
 import { apiGet, apiPost, apiPut, errorMessage } from "@/lib/api";
 import { formatData } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
-import type { EsitoPromemoria, Referente, ReferenteIn } from "@/lib/types";
+import type { EsitoPromemoria, EsitoSettimanale, Referente, ReferenteIn } from "@/lib/types";
 
 function RigaReferente({ r }: { r: Referente }) {
   const [email, setEmail] = useState(r.email ?? "");
@@ -71,6 +71,14 @@ export default function Referenti() {
       r.errori.length ? toast.error(`Invio non riuscito: ${r.errori.join("; ")}`) : toast.success(`Email di prova inviata a ${r.inviati.join(", ")}`),
     onError: (e) => toast.error(errorMessage(e, "Invio non riuscito")),
   });
+  const provaSett = useMutation({
+    mutationFn: () => apiPost<EsitoSettimanale>("/promemoria/settimanale/prova"),
+    onSuccess: (r) =>
+      r.errori.length
+        ? toast.error(`Invio non riuscito: ${r.errori.join("; ")}`)
+        : toast.success(`Riepilogo della settimana inviato a ${r.inviati.join(", ")} · ${r.rate_settimana} rate, ${r.pratiche_rischio} pratiche a rischio`),
+    onError: (e) => toast.error(errorMessage(e, "Invio non riuscito")),
+  });
   const list = refs.isError ? [] : refs.data ?? [];
   const u = ultimo.isError ? null : ultimo.data;
 
@@ -79,11 +87,16 @@ export default function Referenti() {
       <PageHeader
         eyebrow="Amministrazione"
         title="Referenti e promemoria"
-        description="Ogni giorno alle 8:00 ogni referente riceve le rate dei suoi clienti in scadenza nei prossimi 7 giorni e quelle già in ritardo. Gli amministratori ricevono il riepilogo di tutto lo studio."
+        description="Ogni giorno alle 8:00 ogni referente riceve le rate dei suoi clienti in scadenza nei prossimi 7 giorni e quelle già in ritardo. Gli amministratori ricevono il riepilogo di tutto lo studio e, ogni lunedì alle 7:30, il riepilogo della settimana con le pratiche a rischio decadenza."
         actions={
+          <>
+          <Button variant="outline" onClick={() => provaSett.mutate()} disabled={provaSett.isPending} data-testid="btn-settimanale-prova">
+            <CalendarDays className="size-4" /> {provaSett.isPending ? "Invio…" : "Prova il riepilogo del lunedì"}
+          </Button>
           <Button variant="outline" onClick={() => prova.mutate()} disabled={prova.isPending} data-testid="btn-promemoria-prova">
             <Send className="size-4" /> {prova.isPending ? "Invio…" : "Inviami un'email di prova"}
           </Button>
+          </>
         }
       />
 

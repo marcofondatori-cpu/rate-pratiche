@@ -115,21 +115,27 @@ params = [("Premio massimo per dipendente a tempo pieno", 1000, EUR), ("Ore di u
           ("Imposta sostitutiva sul premio (2026)", 0.01, PCT), ("Limite annuo premio agevolato", 5000, EUR),
           ("Contributi a carico dipendente sul premio in denaro", 0.0949, PCT), ("Contributi a carico ditta sul premio in denaro", 0.278, PCT),
           ("Premio anche ai cessati nel periodo (Sì/No)", "No", None),
-          ("Base del premio individuale (Lavorate/Retribuite)", "Lavorate", None),
+          ("Base del premio individuale (C / Lavorate / Retribuite)", "C", None),
+          ("Franchigia di malattia che non riduce il premio (ore, opzione C)", 40, "#,##0"),
           ("Ore lavorate di un tempo pieno nel periodo (dal consuntivo)", ORE_PIENE_LAV, "#,##0")]
 wp["A4"] = "Parametri"; wp["A4"].font = B
 for i, (lab, v, f) in enumerate(params, start=5):
     wp.cell(i, 1, lab); c = wp.cell(i, 4, v); c.fill = YEL
     if f: c.number_format = f
     P[lab.split(" (")[0]] = f"$D${i}"
-base, ore_piene_lav = P["Base del premio individuale"], P["Ore lavorate di un tempo pieno nel periodo"]
+base, ore_piene_lav, fr = P["Base del premio individuale"], P["Ore lavorate di un tempo pieno nel periodo"], P["Franchigia di malattia che non riduce il premio"]
+ASS = defaultdict(lambda: defaultdict(float))
+for a in json.load(open(os.path.join(D, "assenze_bellagio_due_2026.json"))):
+    x = ASS[a["cf"]]; tut = a.get("ferie", 0) + a.get("rol", 0) + a.get("festivita", 0)
+    altre = max(0, a.get("assenze", 0) - tut)
+    x["tutelate"] += tut; x["malattia" if a.get("malattia_flag") else "altre"] += altre
 pr_max, ore_piene, imp_sost, c_dip, c_dit, cess = (P["Premio massimo per dipendente a tempo pieno"], P["Ore di un tempo pieno nel periodo"],
                                                    P["Imposta sostitutiva sul premio"], P["Contributi a carico dipendente sul premio in denaro"],
                                                    P["Contributi a carico ditta sul premio in denaro"], P["Premio anche ai cessati nel periodo"])
-note(wp, "A14", "Fonte normativa da verificare con il consulente del lavoro: Legge di Bilancio 2026 (L. 199/2025) — imposta sostitutiva 1% per il 2026–2027, limite 5.000 €, "
+note(wp, "A15", "Fonte normativa da verificare con il consulente del lavoro: Legge di Bilancio 2026 (L. 199/2025) — imposta sostitutiva 1% per il 2026–2027, limite 5.000 €, "
      "reddito da lavoro dipendente dell'anno precedente non oltre 80.000 €. Il premio convertito in welfare è esente da imposte e contributi nei limiti di legge.", 45, "L")
 
-ri = 16
+ri = 17
 wp.cell(ri, 1, "Indicatori aziendali").font = B
 head(wp, ri + 1, ["Indicatore", "Peso", "Migliore se", "Soglia (0%)", "Obiettivo (100%)", "Risultato 2026", "Raggiungimento", "Quota"], 16)
 wp.column_dimensions["A"].width = 46
@@ -165,7 +171,7 @@ note(wp, f"A{rq+1}", "Indicatori calcolati sulle ore effettivamente lavorate e s
 rd = rq + 3
 wp.cell(rd - 1, 1, "Premio per dipendente (in proporzione alle ore retribuite nel periodo)").font = B
 cols = ["Dipendente", "Codice fiscale", "Reparto", "Ore per il premio", "Quota ore", "Cessato nel periodo", "Premio lordo", "Netto in denaro (stima)",
-        "Netto in welfare", "Costo ditta in denaro", "Costo ditta in welfare", "Risparmio ditta con welfare", "Ore retribuite", "Ore lavorate", "Ore pagate non lavorate", "% non lavorate"]
+        "Netto in welfare", "Costo ditta in denaro", "Costo ditta in welfare", "Risparmio ditta con welfare", "Ore retribuite", "Ore lavorate", "Ore pagate non lavorate", "% non lavorate", "Ferie, ROL e festività", "Malattia", "Altre assenze (non retribuite)", "Ore opzione C"]
 head(wp, rd, cols, 15)
 per_cf = defaultdict(lambda: {"ore": 0.0})
 dip = {r[4].value: r for r in wb["Dipendenti"].iter_rows(min_row=2)}
@@ -175,21 +181,22 @@ for i, (cf, p) in enumerate(sorted(per_cf.items(), key=lambda x: x[1]["nome"]), 
     dc = dip.get(cf); cess_d = dc[9].value if dc else None
     cessato = "Sì" if cess_d and cess_d.month <= 10 and cess_d.year == 2026 else "No"
     ol = round(ORE_LAV.get(cf, 0), 1)
-    wp.append([p["nome"], cf, p["rep"], f"=IF({base}=\"Retribuite\",M{i},N{i})", f"=MIN(1,D{i}/IF({base}=\"Retribuite\",{ore_piene},{ore_piene_lav}))", cessato,
+    wp.append([p["nome"], cf, p["rep"], f"=IF({base}=\"Retribuite\",M{i},IF({base}=\"C\",T{i},N{i}))", f"=MIN(1,D{i}/IF({base}=\"Lavorate\",{ore_piene_lav},{ore_piene}))", cessato,
                f"=IF(AND(F{i}=\"Sì\",{cess}<>\"Sì\"),0,MIN({P['Limite annuo premio agevolato']},{pr_max}*{quota}*E{i}))",
-               f"=G{i}*(1-{c_dip})*(1-{imp_sost})", f"=G{i}", f"=G{i}*(1+{c_dit})", f"=G{i}", f"=J{i}-K{i}", round(p["ore"], 1), ol, round(p["ore"] - ol, 1), f"=IF(M{i}=0,\"\",O{i}/M{i})"])
+               f"=G{i}*(1-{c_dip})*(1-{imp_sost})", f"=G{i}", f"=G{i}*(1+{c_dit})", f"=G{i}", f"=J{i}-K{i}", round(p["ore"], 1), ol, round(p["ore"] - ol, 1), f"=IF(M{i}=0,\"\",O{i}/M{i})",
+               round(ASS[cf]["tutelate"], 1), round(ASS[cf]["malattia"], 1), round(ASS[cf]["altre"], 1), f"=MIN(M{i},N{i}+Q{i}+MIN(R{i},{fr}))"])
     wp.cell(i, 16).number_format = PCT
     wp.cell(i, 5).number_format = PCT; wp.cell(i, 4).number_format = "#,##0.0"
     for c in range(7, 13): wp.cell(i, c).number_format = EUR
 last = rd + len(per_cf)
 wp.append(["Totale", "", "", f"=SUM(D{rd+1}:D{last})", "", "", f"=SUM(G{rd+1}:G{last})", f"=SUM(H{rd+1}:H{last})", f"=SUM(I{rd+1}:I{last})",
-           f"=SUM(J{rd+1}:J{last})", f"=SUM(K{rd+1}:K{last})", f"=SUM(L{rd+1}:L{last})", f"=SUM(M{rd+1}:M{last})", f"=SUM(N{rd+1}:N{last})", f"=SUM(O{rd+1}:O{last})", f"=O{last+1}/M{last+1}"])
+           f"=SUM(J{rd+1}:J{last})", f"=SUM(K{rd+1}:K{last})", f"=SUM(L{rd+1}:L{last})", f"=SUM(M{rd+1}:M{last})", f"=SUM(N{rd+1}:N{last})", f"=SUM(O{rd+1}:O{last})", f"=O{last+1}/M{last+1}", f"=SUM(Q{rd+1}:Q{last})", f"=SUM(R{rd+1}:R{last})", f"=SUM(S{rd+1}:S{last})", f"=SUM(T{rd+1}:T{last})"])
 wp.cell(last + 1, 16).number_format = PCT
 for c in range(1, 13): wp.cell(last + 1, c).font = B
 for c in range(7, 13): wp.cell(last + 1, c).number_format = EUR
 wp.column_dimensions["B"].width = 19
 note(wp, f"A{last+3}", "Netto in denaro = lordo − contributi dipendente − imposta sostitutiva. In welfare il dipendente riceve il valore pieno in beni e servizi e la ditta non paga contributi. "
-     "Condizioni dell'accordo da decidere: premio ai cessati, ai lavoratori a chiamata, riduzione per assenze (oggi le ore retribuite includono ferie e permessi pagati).", 45, "L")
+     "Condizioni dell'accordo da decidere: premio ai cessati, ai lavoratori a chiamata, assenze: con l'opzione C contano come lavorate ferie, ROL e festività e la malattia fino alla franchigia; riducono il premio la malattia oltre la franchigia e le assenze non retribuite.", 45, "L")
 wb.save(XL)
 
 # stima per il messaggio (stessa logica delle formule)

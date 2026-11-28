@@ -173,14 +173,15 @@ rr = next(x for x in range(rr, rr + 30) if sim.cell(x, 1).value == "Indicatore")
 while sim.cell(rr, 1).value and not str(sim.cell(rr, 1).value).startswith("Quota aziendale"):
     _n, w_, dz, s_, o_, res = (sim.cell(rr, c).value for c in range(1, 7))
     q += w_ * max(0, min(1.2, (s_ - res) / (s_ - o_) if dz == "più basso" else (res - s_) / (o_ - s_))); rr += 1
-q = min(1.2, q); PM = par["Premio massimo per dipendente a tempo pieno"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]
+q = min(1.2, q); PM = par["Premio massimo per dipendente a tempo pieno"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]; FRC = par["Franchigia di malattia che non riduce il premio"]
 hdr = next(x for x in range(rr, rr + 10) if sim.cell(x, 1).value == "Dipendente")
 wa = wb.create_sheet("Assenze per dipendente", 3)
 wa["A1"] = "Ore pagate ma non lavorate per dipendente (gen–ott 2026) e effetto sul premio"; wa["A1"].font = Font(bold=True, size=13)
 wa["A2"] = ("Ore pagate = ore retribuite nei cedolini; ore lavorate = consuntivo TeamSystem. La differenza comprende ferie, permessi, festività, malattia e altre assenze retribuite "
             f"(il dettaglio per tipo è nei cedolini). Premio calcolato con la quota aziendale della simulazione ({q:.1%}) e premio massimo {PM:,.0f} €.").replace(",", ".")
 wa["A2"].alignment = Alignment(wrap_text=True); wa.merge_cells("A2:J2"); wa.row_dimensions[2].height = 45
-hh = ["Dipendente", "Reparto", "Ore pagate", "Ore lavorate", "Ore non lavorate", "% non lavorate", "Cessato", "Premio su ore lavorate", "Premio su ore pagate", "Differenza"]
+hh = ["Dipendente", "Reparto", "Ore pagate", "Ore lavorate", "Ore non lavorate", "% non lavorate", "Cessato", "Premio su ore lavorate", "Premio su ore pagate", "Differenza",
+      "Ferie, ROL, festività", "Malattia", "Altre non retribuite", "Premio opzione C"]
 for i, c in enumerate(hh, 1):
     x = wa.cell(4, i, c); x.fill = NAVY; x.font = WH; x.alignment = Alignment(wrap_text=True)
 x = hdr + 1; tl = tr = 0
@@ -188,26 +189,31 @@ while sim.cell(x, 1).value and sim.cell(x, 1).value != "Totale":
     nome, _cf, rep, _o, _q, cess = (sim.cell(x, c).value for c in range(1, 7)); orr, olav = sim.cell(x, 13).value or 0, sim.cell(x, 14).value or 0
     ok = not (cess == "Sì" and par.get("Premio anche ai cessati nel periodo") != "Sì")
     pl = min(5000, PM * q * min(1, olav / OP_L)) if ok else 0; pr_ = min(5000, PM * q * min(1, orr / OP_R)) if ok else 0; tl += pl; tr += pr_
-    wa.append([nome, rep, orr, olav, round(orr - olav, 1), (orr - olav) / orr if orr else None, cess, round(pl, 2), round(pr_, 2), round(pl - pr_, 2)])
+    tut, mal, alt = (sim.cell(x, c).value or 0 for c in (17, 18, 19))
+    pc = min(5000, PM * q * min(1, min(orr, olav + tut + min(mal, FRC)) / OP_R)) if ok else 0; tc_ = globals().get("tc_", 0) + pc; globals()["tc_"] = tc_
+    wa.append([nome, rep, orr, olav, round(orr - olav, 1), (orr - olav) / orr if orr else None, cess, round(pl, 2), round(pr_, 2), round(pl - pr_, 2), tut, mal, alt, round(pc, 2)])
+    wa.cell(wa.max_row, 14).number_format = '#,##0.00 €' 
     wa.cell(wa.max_row, 6).number_format = "0.0%"
     for c in (8, 9, 10): wa.cell(wa.max_row, c).number_format = '#,##0.00 €'
     x += 1
-wa.append(["Totale", "", f"=SUM(C5:C{wa.max_row})", f"=SUM(D5:D{wa.max_row})", f"=SUM(E5:E{wa.max_row})", "", "", round(tl, 2), round(tr, 2), round(tl - tr, 2)])
+wa.append(["Totale", "", f"=SUM(C5:C{wa.max_row})", f"=SUM(D5:D{wa.max_row})", f"=SUM(E5:E{wa.max_row})", "", "", round(tl, 2), round(tr, 2), round(tl - tr, 2),
+           f"=SUM(K5:K{wa.max_row})", f"=SUM(L5:L{wa.max_row})", f"=SUM(M5:M{wa.max_row})", round(globals().get("tc_", 0), 2)])
+wa.cell(wa.max_row, 14).number_format = '#,##0.00 €' 
 for c in range(1, 11): wa.cell(wa.max_row, c).font = B
 for c in (8, 9, 10): wa.cell(wa.max_row, c).number_format = '#,##0.00 €'
 opz = ["COME TRATTARE LE ASSENZE NEL PREMIO (da decidere nell'accordo)",
-       f"A) Ore lavorate (impostazione attuale): chi lavora di più prende di più; ferie e permessi riducono il premio. Ore di un tempo pieno = {OP_L:,.0f}.".replace(",", "."),
+       f"A) Ore lavorate: chi lavora di più prende di più; ferie e permessi riducono il premio. Ore di un tempo pieno = {OP_L:,.0f}.".replace(",", "."),
        "B) Ore pagate: ferie, permessi e festività non riducono il premio; si premia la presenza in forza più che il lavoro effettivo.",
-       "C) Soluzione intermedia consigliata: ore lavorate + ferie, festività, maternità, infortunio e permessi di legge (assenze tutelate); riducono il premio solo malattia "
-       "oltre una franchigia e assenze non retribuite. Serve il dettaglio delle assenze per tipo dai cedolini.",
-       "Per cambiare base: foglio 'Simulazione premio', cella 'Base del premio individuale' = Lavorate oppure Retribuite."]
+       f"C) IMPOSTAZIONE ATTUALE: ore lavorate + ferie, ROL e festività + malattia fino a {FRC} ore; riducono il premio solo la malattia oltre la franchigia e le assenze non retribuite "
+       "(ore lette dai cedolini: voci 8101 ferie, 8116 ROL, 8109 festività, 8724 assenze, 8350/8356 malattia).",
+       "Per cambiare base: foglio 'Simulazione premio', cella 'Base del premio individuale' = C, Lavorate oppure Retribuite; franchigia di malattia modificabile."]
 r0 = wa.max_row + 2
 for j, t in enumerate(opz):
     c = wa.cell(r0 + j, 1, t); c.alignment = Alignment(wrap_text=True, vertical="top")
-    wa.merge_cells(start_row=r0 + j, start_column=1, end_row=r0 + j, end_column=10); wa.row_dimensions[r0 + j].height = 18 if j == 0 else 32
+    wa.merge_cells(start_row=r0 + j, start_column=1, end_row=r0 + j, end_column=14); wa.row_dimensions[r0 + j].height = 18 if j == 0 else 32
     if j == 0: c.font = B
 for col, w in zip("ABCDEFGHIJ", (24, 13, 11, 11, 12, 11, 9, 14, 14, 12)): wa.column_dimensions[col].width = w
-print("SCR", json.dumps({"netto": round(netto_ott, 2), "cdip": round(cdip_ott, 2), "rit": round(rit_ott, 2), "lordo_ott": round(lordo_ott, 2), "contr_ott": round(contr_ott, 2),
+print("PREMIO C", round(globals().get("tc_", 0), 2)); print("SCR", json.dumps({"netto": round(netto_ott, 2), "cdip": round(cdip_ott, 2), "rit": round(rit_ott, 2), "lordo_ott": round(lordo_ott, 2), "contr_ott": round(contr_ott, 2),
       "ratei": round(ratei_da, 2), "contr_ratei": round(contr_ratei_da, 2), "tfr": round(tfr_da, 2), "tot": round(tot_scr, 2)}), "premio lav/retr", round(tl, 2), round(tr, 2), round(q, 4))
 wb.save(XL)
 out = {"per": {p: {k: round(per[p][2][k], 2) for k in ("ore", "totale")} for p in P}, "tot": {k: round(v, 2) for k, v in tot.items()},

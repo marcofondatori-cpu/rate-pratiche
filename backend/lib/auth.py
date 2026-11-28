@@ -18,6 +18,7 @@ from pymongo import ReturnDocument
 from starlette.concurrency import run_in_threadpool
 
 from clerk_auth import require_user
+from lib.dates import today_iso
 from lib.db import imposta_studio, raw_db
 
 # Highest first.
@@ -92,6 +93,10 @@ async def current_member(user: dict = Depends(require_user)) -> dict:
     if member.get("env") != ENV:
         await raw_db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
     studio = await raw_db.studi.find_one({"id": member["studio_id"]}, {"_id": 0}) if member.get("studio_id") else None
+    if studio and studio.get("in_prova") and studio.get("stato") == "attivo" and str(studio.get("prova_fino") or "9999") < today_iso():
+        # prova gratuita finita senza abbonamento: lo studio si blocca (i dati restano) finché l'admin non paga
+        await raw_db.studi.update_one({"id": studio["id"], "in_prova": True}, {"$set": {"stato": "prova_scaduta"}})
+        studio["stato"] = "prova_scaduta"
     return {**member, "env": ENV, "role": effective_role(member.get("role")) if studio else None, "studio": studio}
 
 

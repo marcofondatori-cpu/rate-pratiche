@@ -11,7 +11,7 @@ import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { CheckoutIn, CheckoutOut, Me, StatoPagamento, StudioIn, StudioInfo } from "@/lib/types";
 
-const PREZZO = "29 € al mese, IVA inclusa";
+import { GIORNI_PROVA, PREZZO_TESTO as PREZZO } from "@/lib/studio";
 
 function Cornice({ children, testid }: { children: React.ReactNode; testid: string }) {
   return (
@@ -27,7 +27,7 @@ function Cornice({ children, testid }: { children: React.ReactNode; testid: stri
   );
 }
 
-const vaiAlPagamento = async () => {
+export const vaiAlPagamento = async () => {
   const r = await apiPost<CheckoutOut>("/abbonamento/checkout", { origin_url: window.location.origin } satisfies CheckoutIn);
   window.location.href = r.checkout_url;
 };
@@ -37,8 +37,9 @@ export function NuovoStudio({ me }: { me: Me }) {
   const [nome, setNome] = useState("");
   const crea = useMutation({
     mutationFn: async () => {
-      await apiPost<StudioInfo>("/studi", { nome: nome.trim() } satisfies StudioIn);
-      await vaiAlPagamento();
+      const s = await apiPost<StudioInfo>("/studi", { nome: nome.trim() } satisfies StudioIn);
+      toast.success(`${s.nome} è attivo: ${GIORNI_PROVA} giorni di prova gratuita. Ti abbiamo mandato un'email con i primi passi.`);
+      await queryClient.invalidateQueries({ queryKey: ["me"] });
     },
     onError: (e) => {
       toast.error(errorMessage(e));
@@ -50,7 +51,7 @@ export function NuovoStudio({ me }: { me: Me }) {
       <Building2 className="mb-4 size-8 text-sky-700" />
       <h1 className="text-2xl font-bold tracking-tight">Attiva lo scadenziario per il tuo studio</h1>
       <p className="mt-3 text-sm text-muted-foreground">
-        Ricevi uno spazio vuoto e riservato: clienti, pratiche e documenti del tuo studio non sono visibili a nessun altro. Abbonamento {PREZZO}, disdici quando vuoi.
+        Ricevi uno spazio vuoto e riservato: clienti, pratiche e documenti del tuo studio non sono visibili a nessun altro. Prova gratuita di {GIORNI_PROVA} giorni senza carta, poi {PREZZO}. Disdici quando vuoi.
       </p>
       <form
         className="mt-6 space-y-3"
@@ -63,7 +64,7 @@ export function NuovoStudio({ me }: { me: Me }) {
         <Label htmlFor="studio-nome">Nome dello studio</Label>
         <Input id="studio-nome" placeholder="Es. Studio Rossi & Associati" value={nome} onChange={(e) => setNome(e.target.value)} data-testid="nuovo-studio-nome" />
         <Button type="submit" className="w-full" disabled={crea.isPending} data-testid="nuovo-studio-conferma">
-          {crea.isPending ? <Loader2 className="size-4 animate-spin" /> : <CreditCard className="size-4" />} Continua al pagamento
+          {crea.isPending ? <Loader2 className="size-4 animate-spin" /> : <CreditCard className="size-4" />} Inizia la prova gratuita
         </Button>
       </form>
       <p className="mt-5 rounded-md bg-slate-50 p-3 text-xs text-muted-foreground" data-testid="nuovo-studio-invito-hint">
@@ -94,6 +95,7 @@ export function AbbonamentoStudio({ me }: { me: Me }) {
   const paga = useMutation({ mutationFn: vaiAlPagamento, onError: (e) => toast.error(errorMessage(e)) });
   const admin = me.role === "admin";
   const sospeso = me.studio?.stato === "sospeso";
+  const scaduta = me.studio?.stato === "prova_scaduta";
   return (
     <Cornice testid="abbonamento-studio">
       <ShieldCheck className="mb-4 size-8 text-sky-700" />
@@ -105,7 +107,7 @@ export function AbbonamentoStudio({ me }: { me: Me }) {
         </p>
       ) : (
         <p className="mt-3 text-sm text-muted-foreground" data-testid="abbonamento-messaggio">
-          {sospeso ? "L'abbonamento dello studio non è attivo (pagamento non riuscito o disdetto): i dati restano conservati e tornano disponibili appena lo riattivi." : "Lo studio è pronto ma l'abbonamento non è ancora attivo."}{" "}
+          {scaduta ? `La prova gratuita di ${GIORNI_PROVA} giorni è terminata: i dati restano conservati e tornano disponibili appena attivi l'abbonamento.` : sospeso ? "L'abbonamento dello studio non è attivo (pagamento non riuscito o disdetto): i dati restano conservati e tornano disponibili appena lo riattivi." : "Lo studio è pronto ma l'abbonamento non è ancora attivo."}{" "}
           {admin ? `Costo: ${PREZZO}.` : "Chiedi all'amministratore dello studio di attivarlo."}
         </p>
       )}

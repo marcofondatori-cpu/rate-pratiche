@@ -86,7 +86,7 @@ function RiepilogoCliente({ scadenze, oggi, clienteId, pratiche }: { scadenze: S
 const GRUPPI: { nome: string; tipi: string[] }[] = [
   { nome: "Avvisi bonari", tipi: ["Avviso Bonario"] },
   { nome: "Rateizzazioni esattoriali", tipi: ["Cartella Esattoriale"] },
-  { nome: "Rottamazioni", tipi: ["Rottamazione"] },
+  { nome: "Rottamazioni", tipi: ["Rottamazione", "Rottamazione quinquies"] },
   { nome: "Altri atti", tipi: ["Avviso di Accertamento", "Altro"] },
 ];
 

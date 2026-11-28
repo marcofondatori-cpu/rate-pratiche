@@ -49,6 +49,7 @@ Regole:
 - numero_atto: numero della cartella, codice atto / protocollo della comunicazione, o identificativo della definizione.
 - Piano di rateizzazione/dilazione ADER (provvedimento di accoglimento, "piano di ammortamento") che raccoglie PIÙ cartelle: è UNA sola pratica. tipo_atto "Cartella Esattoriale", ente "ADER" (o "INPS" se i carichi sono solo contributi INPS), numero_atto = numero/protocollo del provvedimento o del piano di rateizzazione (NON il numero di una singola cartella), data_notifica = data del provvedimento, importo_totale = "Importo complessivo rateizzato" (NON la somma delle rate con interessi), cadenza di solito "Mensile", data_prima_scadenza = scadenza della prima rata, piano_documento = tutte le rate del piano; in "cartelle" elenca OGNI cartella compresa nel piano (numero completo, importo rateizzato di quella cartella, anno se indicato). Per atti con una sola cartella o non ADER "cartelle" può essere vuota.
 - importo_totale: importo complessivo da pagare in euro (numero con il punto decimale, es. 1234.56). Se c'è un piano rate, la somma delle rate.
+- Definizione agevolata "rottamazione-quinquies" (Legge 199/2025, "Comunicazione delle somme dovute"): tipo_atto "Rottamazione quinquies", ente "ADER", numero_atto = "Documento rif." / numero del documento (es. AT - 0899...), data_notifica = data di elaborazione ("Debito residuo alla data del ..."), importo_totale = "Debito da pagare per la definizione" (C) SENZA interessi, numero_rate = rate del prospetto, cadenza "Bimestrale", tasso_interessi 3, decorrenza_interessi "2026-08-01", piano_documento = tutte le rate del prospetto (data scadenza, importo debito = quota_capitale, interessi di dilazione, totale = importo). Le altre rottamazioni (ter, quater) restano tipo_atto "Rottamazione".
 - Se l'atto riporta un piano rate, usa numero rate, cadenza e data della prima rata. Rottamazione-quinquies: rate bimestrali (fino a 54) con scadenze 31/7/2026, 30/9, 30/11, poi 31/1, 31/3, 31/5, 31/7, 30/9, 30/11 di ogni anno; interessi 3% dal 1/8/2026. Rottamazioni precedenti: la cadenza indicata.
 - Avvisi bonari / comunicazioni di irregolarità: le rate sono SEMPRE trimestrali (mai mensili); numero_rate = massimo indicato (8 o 20); le rate successive alla prima scadono l'ultimo giorno di ciascun trimestre successivo → "a_fine_trimestre": true; interessi di dilazione 3,5% annuo ("tasso_interessi": 3.5) dal primo giorno del secondo mese successivo alla data di elaborazione ("decorrenza_interessi").
 - "tramite_studio": true se l'avviso bonario è stato trasmesso all'intermediario/commercialista (canale telematico, Entratel, "comunicazione inviata all'intermediario", termine di 30 giorni); false se spedito al contribuente.
@@ -121,7 +122,7 @@ def _normalize(raw: dict) -> Estrazione:
     notifica = _clean_date(p.get("data_notifica"))
     prima = _clean_date(p.get("data_prima_scadenza"))
     tramite = tipo == "Avviso Bonario" and bool(p.get("tramite_studio"))
-    if tipo == "Rottamazione" and cad == "Bimestrale" and not prima:
+    if (tipo == "Rottamazione quinquies" or (tipo == "Rottamazione" and cad == "Bimestrale")) and not prima:
         prima = PRIMA_RATA_ROTTAMAZIONE
         avvisi.append("Prima rata non trovata: usato il calendario della rottamazione-quinquies (31/07/2026), verificala.")
     if not prima and notifica:
@@ -136,7 +137,7 @@ def _normalize(raw: dict) -> Estrazione:
     if tasso and not decorrenza:
         if tipo == "Avviso Bonario" and notifica:
             decorrenza = decorrenza_avviso_bonario(date.fromisoformat(notifica)).isoformat()
-        elif tipo == "Rottamazione":
+        elif tipo in ("Rottamazione", "Rottamazione quinquies"):
             decorrenza = DECORRENZA_ROTTAMAZIONE
     cf = re.sub(r"\s+", "", str(c.get("codice_fiscale_piva") or "")).upper() or None
     piano = []

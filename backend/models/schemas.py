@@ -6,13 +6,13 @@ import re
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
-TipoAtto = Literal["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
+TipoAtto = Literal["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Rottamazione quinquies", "Avviso di Accertamento", "Altro"]
 Ente = Literal["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
 Cadenza = Literal["Unica soluzione", "Mensile", "Bimestrale", "Trimestrale"]
 StatoPratica = Literal["Attiva", "Completata", "Decaduta"]
 StatoScadenza = Literal["Da pagare", "Pagata", "In ritardo"]
 Badge = Literal["pagata", "entro_7_giorni", "in_ritardo", "futura"]
-TIPI_ATTO = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
+TIPI_ATTO = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Rottamazione quinquies", "Avviso di Accertamento", "Altro"]
 ENTI = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
 
 
@@ -327,8 +327,10 @@ class EsitoPromemoria(BaseModel):
 class StudioInfo(BaseModel):
     id: str
     nome: str
-    stato: Literal["attivo", "in_attesa_pagamento", "sospeso"]
+    stato: Literal["attivo", "in_attesa_pagamento", "sospeso", "prova_scaduta"]
     gratuito: bool = False
+    in_prova: bool = False  # prova gratuita senza carta
+    prova_fino: Optional[date] = None
 
 
 class Me(BaseModel):
@@ -385,6 +387,8 @@ class StudioPiattaforma(BaseModel):
     utenti: int
     clienti: int
     abbonamento_stato: Optional[str] = None
+    in_prova: bool = False
+    prova_fino: Optional[date] = None
 
 
 class Attivita(BaseModel):

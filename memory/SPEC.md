@@ -174,3 +174,10 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Integrazioni Google (Gmail, Calendar, Sheets) e connessioni attive solo per lo studio fondatore (lib/google.*_attivo → e_fondatore()). Gli altri studi inviano email con l'email automatica dell'app; nome studio nei PDF/email = nome dello studio (lib/db.nome_studio()).
 - Cron promemoria: ciclo su tutti gli studi attivi, ognuno con i propri dati.
 - Pagina Clienti: avviso "N clienti senza email" con email modificabile in riga (PUT /api/clienti/{id}). Banner e menu ridotto per la sola consultazione.
+
+## Prova gratuita, benvenuto, presentazione, rottamazione quinquies
+- Nuovo studio (POST /api/studi): attivo subito in prova gratuita di 14 giorni senza carta (in_prova, prova_fino). Alla scadenza senza abbonamento, current_member lo porta a stato "prova_scaduta" → API 402 e pagina abbonamento. Checkout durante la prova: trial_end = fine prova (nessun addebito prima). Email di benvenuto con i primi passi dall'indirizzo automatico dell'app alla creazione. Banner "Prova gratuita fino al…" nell'app.
+- Prezzo: 29 €/mese IVA inclusa (Stripe lookup_key studio_mensile; frontend lib/studio.ts PREZZO_*; backend routers/studi.py PREZZO_TESTO, GIORNI_PROVA).
+- Pagina pubblica /presentazione (chi non è collegato viene portato qui): funzioni, prezzo, Registrati/Accedi.
+- Tipo di atto "Rottamazione quinquies" (L. 199/2025): ADER, fino a 54 rate bimestrali dal 31/07/2026, 3% dal 01/08/2026, rata minima 100 €, decadenza con tolleranza solo su prima e ultima rata; l'estrazione AI riconosce la "Comunicazione delle somme dovute" con il prospetto ufficiale delle rate. "Rottamazione" resta per ter/quater. Nella sintesi entrambe finiscono in "Rottamazioni".
+- CORS_ORIGINS include https://studioatenaconsulting.it (dominio di produzione).

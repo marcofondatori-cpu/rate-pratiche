@@ -1,12 +1,12 @@
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
-export type TipoAtto = "Avviso Bonario" | "Cartella Esattoriale" | "Rottamazione" | "Avviso di Accertamento" | "Altro";
+export type TipoAtto = "Avviso Bonario" | "Cartella Esattoriale" | "Rottamazione" | "Rottamazione quinquies" | "Avviso di Accertamento" | "Altro";
 export type Ente = "Agenzia delle Entrate" | "ADER" | "INPS" | "Comune/Tributi Locali" | "Altro";
 export type Cadenza = "Unica soluzione" | "Mensile" | "Bimestrale" | "Trimestrale";
 export type StatoPratica = "Attiva" | "Completata" | "Decaduta";
 export type StatoScadenza = "Da pagare" | "Pagata" | "In ritardo";
 export type Badge = "pagata" | "entro_7_giorni" | "in_ritardo" | "futura";
 
-export const TIPI_ATTO: TipoAtto[] = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"];
+export const TIPI_ATTO: TipoAtto[] = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Rottamazione quinquies", "Avviso di Accertamento", "Altro"];
 export const ENTI: Ente[] = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"];
 export const CADENZE: Cadenza[] = ["Unica soluzione", "Mensile", "Bimestrale", "Trimestrale"];
 export const STATI_PRATICA: StatoPratica[] = ["Attiva", "Completata", "Decaduta"];
@@ -273,8 +273,10 @@ export interface ImportazioneOut {
 export interface StudioInfo {
   id: string;
   nome: string;
-  stato: "attivo" | "in_attesa_pagamento" | "sospeso";
+  stato: "attivo" | "in_attesa_pagamento" | "sospeso" | "prova_scaduta";
   gratuito: boolean;
+  in_prova: boolean;
+  prova_fino: string | null;
 }
 
 export interface Me {
@@ -333,6 +335,8 @@ export interface StudioPiattaforma {
   utenti: number;
   clienti: number;
   abbonamento_stato: string | null;
+  in_prova: boolean;
+  prova_fino: string | null;
 }
 
 export interface Attivita {
@@ -380,6 +384,7 @@ export const TASSI_DEFAULT: Partial<Record<TipoAtto, string>> = {
   "Avviso Bonario": "3,5",
   "Cartella Esattoriale": "4,5",
   Rottamazione: "3",
+  "Rottamazione quinquies": "3",
 };
 export const TASSO_CARTELLE_INPS = "4,65";
 export const DECORRENZA_ROTTAMAZIONE = "2026-08-01";

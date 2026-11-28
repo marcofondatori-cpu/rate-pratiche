@@ -5,7 +5,7 @@ from lib.dates import today_iso
 from lib.db import db
 
 GRUPPI = [("Avvisi bonari", {"Avviso Bonario"}), ("Rateizzazioni esattoriali", {"Cartella Esattoriale"}),
-          ("Rottamazioni", {"Rottamazione"}), ("Altri atti", {"Avviso di Accertamento", "Altro"})]
+          ("Rottamazioni", {"Rottamazione", "Rottamazione quinquies"}), ("Altri atti", {"Avviso di Accertamento", "Altro"})]
 STATI = [("Attiva", "attive"), ("Decaduta", "decadute"), ("Completata", "completate")]
 
 

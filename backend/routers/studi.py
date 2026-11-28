@@ -6,6 +6,11 @@ import uuid
 from datetime import datetime, timezone
 
 import stripe
+from datetime import date, timedelta
+from html import escape
+
+from lib.dates import today_iso
+from lib.email import send_email
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
 
@@ -17,20 +22,54 @@ router = APIRouter()
 logger = logging.getLogger(__name__)
 
 stripe.api_key = os.environ.get("STRIPE_SECRET_KEY") or "sk_test_emergent"
-PREZZO = "studio_mensile"  # 29 € al mese IVA inclusa (catalogo in setup_stripe.py)
+PREZZO = "studio_mensile"  # 29 € al mese IVA inclusa (catalogo Stripe, lookup_key)
+PREZZO_TESTO = "29 € al mese, IVA inclusa"
+GIORNI_PROVA = 14
 P = {"_id": 0}
 
 
 @router.post("/studi", response_model=StudioInfo, status_code=201)
-async def crea_studio(body: StudioIn, member: dict = Depends(current_member)):
+async def crea_studio(body: StudioIn, request: Request, member: dict = Depends(current_member)):
     """Chi si è registrato senza invito crea il proprio studio vuoto; resta da attivare con l'abbonamento."""
     if member.get("studio_id"):
         raise HTTPException(status_code=409, detail="Il tuo utente appartiene già a uno studio")
-    studio = {"id": str(uuid.uuid4()), "nome": body.nome.strip(), "stato": "in_attesa_pagamento", "gratuito": False,
-              "titolare_user_id": member["user_id"], "created_at": datetime.now(timezone.utc)}
+    fino = (date.fromisoformat(today_iso()) + timedelta(days=GIORNI_PROVA)).isoformat()
+    studio = {"id": str(uuid.uuid4()), "nome": body.nome.strip(), "stato": "attivo", "gratuito": False, "in_prova": True,
+              "prova_fino": fino, "titolare_user_id": member["user_id"], "created_at": datetime.now(timezone.utc)}
     await raw_db.studi.insert_one(dict(studio))
     await raw_db.users.update_one({"user_id": member["user_id"], "studio_id": None}, {"$set": {"studio_id": studio["id"], "role": "admin"}})
+    if member.get("email"):
+        try:
+            await send_email(to=member["email"], subject=f"Benvenuto nello Scadenziario rate fiscali · {studio['nome']}",
+                             html=_benvenuto(studio["nome"], member.get("name"), fino, origin_url(request)))
+            await raw_db.studi.update_one({"id": studio["id"]}, {"$set": {"benvenuto_inviato_at": datetime.now(timezone.utc)}})
+        except Exception:  # l'email non blocca l'attivazione dello studio
+            logger.exception("benvenuto studio %s non inviato", studio["id"])
     return StudioInfo(**studio)
+
+
+def origin_url(request: Request) -> str:
+    o = (request.headers.get("origin") or "").rstrip("/")
+    return o if o.startswith("http") else os.environ.get("APP_URL", "").rstrip("/")
+
+
+def _benvenuto(nome: str, persona, fino: str, link: str) -> str:
+    gg = f"{fino[8:10]}/{fino[5:7]}/{fino[:4]}"
+    passi = [
+        ("Importa i primi atti", "Da <b>Importa atti</b> carichi avvisi bonari, cartelle e accoglimenti ADER in PDF: l'app legge i dati, tu controlli e confermi."),
+        ("Controlla lo scadenziario", "In <b>Scadenziario</b> e <b>Calendario</b> trovi tutte le rate, con il rischio decadenza evidenziato."),
+        ("Invita i collaboratori", "Da <b>Collaboratori</b> mandi l'invito e scegli il ruolo: collaboratore, solo i suoi clienti o sola consultazione."),
+        ("Attiva i promemoria", "In <b>Referenti e promemoria</b> indichi chi segue ogni cliente: ogni mattina riceve le rate in scadenza."),
+        ("Manda i piani ai clienti", "Dalla scheda cliente invii il PDF del piano o la situazione per tipo di atto."),
+    ]
+    li = "".join(f"<li style='margin:0 0 10px'><b>{escape(t)}</b><br>{d}</li>" for t, d in passi)
+    return (f'<div style="font-family:Arial,sans-serif;color:#0F2942;font-size:14px;line-height:1.5">'
+            f"<p>{'Gentile ' + escape(persona) if persona else 'Buongiorno'},</p>"
+            f"<p>lo studio <b>{escape(nome)}</b> è attivo. Hai <b>{GIORNI_PROVA} giorni di prova gratuita, fino al {gg}</b>: "
+            f"nessuna carta richiesta adesso. Per continuare dopo la prova attivi l'abbonamento ({PREZZO_TESTO}) dalla pagina Abbonamento.</p>"
+            f"<p><b>Primi passi</b></p><ol style='padding-left:18px'>{li}</ol>"
+            f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Apri lo scadenziario</a></p>'
+            f'<p style="font-size:12px;color:#64748B">I dati del tuo studio sono separati e visibili solo a te e ai collaboratori che inviti.</p></div>')
 
 
 async def _admin_proprio_studio(member: dict = Depends(current_member)) -> dict:
@@ -54,7 +93,7 @@ async def checkout(body: CheckoutIn, member: dict = Depends(_admin_proprio_studi
         line_items=[{"price": price.id, "quantity": 1}], mode="subscription",
         success_url=f"{origin}/abbonamento?session_id={{CHECKOUT_SESSION_ID}}", cancel_url=f"{origin}/abbonamento?annullato=1",
         metadata={"studio_id": studio["id"], "user_id": member["user_id"], "lookup_key": PREZZO},
-        subscription_data={"metadata": {"studio_id": studio["id"]}},
+        subscription_data={"metadata": {"studio_id": studio["id"]}, **_fine_prova(studio)},
         customer_email=member.get("email") or None,
     )
     try:
@@ -72,6 +111,14 @@ async def checkout(body: CheckoutIn, member: dict = Depends(_admin_proprio_studi
     return CheckoutOut(checkout_url=session.url, session_id=session.id)
 
 
+def _fine_prova(studio: dict) -> dict:
+    """Abbonamento attivato durante la prova: il primo addebito parte alla fine dei 14 giorni (Stripe vuole almeno 48 ore)."""
+    if not studio.get("in_prova") or not studio.get("prova_fino"):
+        return {}
+    fine = datetime.fromisoformat(f"{studio['prova_fino']}T23:00:00+00:00")
+    return {"trial_end": int(fine.timestamp())} if fine - datetime.now(timezone.utc) > timedelta(hours=49) else {}
+
+
 async def _attiva(session_id: str, subscription_id) -> None:
     rec = await raw_db.payment_transactions.find_one_and_update(
         {"session_id": session_id, "payment_status": {"$ne": "paid"}},
@@ -80,7 +127,7 @@ async def _attiva(session_id: str, subscription_id) -> None:
     rec = rec or await raw_db.payment_transactions.find_one({"session_id": session_id})
     if rec and rec.get("studio_id"):
         await raw_db.studi.update_one({"id": rec["studio_id"], "gratuito": {"$ne": True}},
-                                      {"$set": {"stato": "attivo", "stripe_subscription_id": subscription_id, "abbonamento_stato": "active"}})
+                                      {"$set": {"stato": "attivo", "in_prova": False, "stripe_subscription_id": subscription_id, "abbonamento_stato": "active"}})
 
 
 @router.get("/abbonamento/stato/{session_id}", response_model=StatoPagamento)
@@ -126,7 +173,7 @@ async def stripe_webhook(request: Request):
     except (stripe.error.SignatureVerificationError, ValueError):
         raise HTTPException(status_code=400, detail="Invalid signature")
     obj, t = event["data"]["object"], event["type"]
-    if t == "checkout.session.completed" and obj.get("payment_status") == "paid":
+    if t == "checkout.session.completed" and obj.get("payment_status") in ("paid", "no_payment_required"):
         await _attiva(obj["id"], obj.get("subscription"))
     elif t in ("checkout.session.expired", "checkout.session.async_payment_failed"):
         await raw_db.payment_transactions.update_one({"session_id": obj["id"], "payment_status": {"$ne": "paid"}},
@@ -135,7 +182,7 @@ async def stripe_webhook(request: Request):
     elif t in ("customer.subscription.updated", "customer.subscription.deleted"):
         stato = "canceled" if t.endswith("deleted") else obj.get("status")
         await raw_db.studi.update_one({"stripe_subscription_id": obj["id"], "gratuito": {"$ne": True}},
-                                      {"$set": {"abbonamento_stato": stato, "stato": "attivo" if stato in STATI_ATTIVI else "sospeso"}})
+                                      {"$set": {"abbonamento_stato": stato, "in_prova": False, "stato": "attivo" if stato in STATI_ATTIVI else "sospeso"}})
     return {"status": "ok"}
 
 

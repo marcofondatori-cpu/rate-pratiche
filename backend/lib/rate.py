@@ -73,7 +73,7 @@ def prima_scadenza_avviso_bonario(data_notifica: date, giorni: int = 60) -> tupl
 
 
 # Interessi di dilazione predefiniti (modificabili su ogni pratica)
-TASSI_DEFAULT = {"Avviso Bonario": 3.5, "Cartella Esattoriale": 4.5, "Rottamazione": 3.0}
+TASSI_DEFAULT = {"Avviso Bonario": 3.5, "Cartella Esattoriale": 4.5, "Rottamazione": 3.0, "Rottamazione quinquies": 3.0}
 TASSO_CARTELLE_INPS = 4.65  # carichi previdenziali/assistenziali
 DECORRENZA_ROTTAMAZIONE = "2026-08-01"  # rottamazione-quinquies: 3% annuo dal 1° agosto 2026
 PRIMA_RATA_ROTTAMAZIONE = "2026-07-31"  # poi 30/9, 30/11, 31/1, 31/3, 31/5, 31/7 ... (bimestrale a fine mese)

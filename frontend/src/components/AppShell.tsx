@@ -4,6 +4,7 @@ import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import { Building2, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
 import { AbbonamentoStudio, NuovoStudio } from "@/components/StudioAccesso";
+import { formatData } from "@/lib/format";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
@@ -154,6 +155,12 @@ function AuthedShell() {
       </header>
 
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        {me.data?.studio?.in_prova && (
+          <p className="mb-6 flex flex-wrap items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-4 py-2 text-sm text-amber-900" data-testid="banner-prova">
+            Prova gratuita fino al {formatData(me.data.studio.prova_fino)}.
+            {isAdmin && <NavLink to="/abbonamento" className="font-medium underline underline-offset-2" data-testid="banner-prova-attiva">Attiva l'abbonamento</NavLink>}
+          </p>
+        )}
         {sola && (
           <p className="mb-6 flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900" data-testid="banner-sola-consultazione">
             <Eye className="size-4" /> Accesso in sola consultazione: puoi vedere clienti, pratiche e PDF ma non modificare i dati.
@@ -172,7 +179,7 @@ export default function AppShell() {
         <AuthedShell />
       </Show>
       <Show when="signed-out">
-        <Navigate to="/sign-in" replace />
+        <Navigate to="/presentazione" replace />
       </Show>
     </>
   );

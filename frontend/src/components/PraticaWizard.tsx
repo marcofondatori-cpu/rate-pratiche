@@ -165,7 +165,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
     a_fine_trimestre: atto.cadenza_rate === "Trimestrale" && atto.a_fine_trimestre,
     tasso_interessi: num(atto.tasso_interessi || "0") || 0,
     decorrenza_interessi: atto.decorrenza_interessi || null,
-    rata_minima: atto.tipo_atto === "Rottamazione" ? 100 : 0,
+    rata_minima: atto.tipo_atto === "Rottamazione" || atto.tipo_atto === "Rottamazione quinquies" ? 100 : 0,
   };
   const anteprima = useQuery({
     queryKey: ["anteprima", piano],
@@ -234,10 +234,13 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
       } else if (k === "tipo_atto" && v === "Cartella Esattoriale") {
         // Rateizzazione ADER (art. 19 DPR 602/73): mensile, 4,5% annuo
         Object.assign(n, { cadenza_rate: a.cadenza_rate === "Unica soluzione" ? "Mensile" : a.cadenza_rate, a_fine_trimestre: false, tasso_interessi: a.ente === "INPS" ? TASSO_CARTELLE_INPS : TASSI_DEFAULT["Cartella Esattoriale"], decorrenza_interessi: "" });
+      } else if (k === "tipo_atto" && v === "Rottamazione quinquies") {
+        // Rottamazione-quinquies (L. 199/2025): fino a 54 rate bimestrali a fine mese dal 31/07/2026, 3% annuo dal 1° agosto 2026
+        Object.assign(n, { cadenza_rate: "Bimestrale", a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT["Rottamazione quinquies"], decorrenza_interessi: DECORRENZA_ROTTAMAZIONE, data_prima_scadenza: a.data_prima_scadenza || PRIMA_RATA_ROTTAMAZIONE });
       } else if (k === "tipo_atto" && v === "Rottamazione") {
-        // Rottamazione-quinquies: bimestrale a fine mese dal 31/07/2026, 3% annuo dal 1° agosto 2026
+        // Rottamazioni precedenti: stessi valori di partenza della quinquies, modificabili
         Object.assign(n, { cadenza_rate: "Bimestrale", a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT.Rottamazione, decorrenza_interessi: DECORRENZA_ROTTAMAZIONE, data_prima_scadenza: a.data_prima_scadenza || PRIMA_RATA_ROTTAMAZIONE });
-      } else if (k === "cadenza_rate" && v === "Bimestrale" && a.tipo_atto === "Rottamazione" && !a.data_prima_scadenza) {
+      } else if (k === "cadenza_rate" && v === "Bimestrale" && (a.tipo_atto === "Rottamazione" || a.tipo_atto === "Rottamazione quinquies") && !a.data_prima_scadenza) {
         n.data_prima_scadenza = PRIMA_RATA_ROTTAMAZIONE;
       } else if (k === "ente" && a.tipo_atto === "Cartella Esattoriale") {
         // Cartelle INPS (contributi previdenziali): 4,65%; erariali 4,5%

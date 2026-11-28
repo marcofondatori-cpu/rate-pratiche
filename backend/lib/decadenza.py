@@ -24,6 +24,7 @@ DEFAULT_REGOLE = {
     "Avviso Bonario": {"tipo_regola": "rata_successiva", "soglia_rate": 0, "tolleranza_giorni": 7},
     "Avviso di Accertamento": {"tipo_regola": "rata_successiva", "soglia_rate": 0, "tolleranza_giorni": 7},
     "Rottamazione": {"tipo_regola": "tolleranza", "soglia_rate": 0, "tolleranza_giorni": 5},
+    "Rottamazione quinquies": {"tipo_regola": "tolleranza", "soglia_rate": 0, "tolleranza_giorni": 5},
     "Altro": {"tipo_regola": "nessuna", "soglia_rate": 0, "tolleranza_giorni": 0},
 }
 
@@ -42,7 +43,7 @@ def limite_rata(pratica: dict, r: dict, rate: list[dict], regola: RegolaDecadenz
     """Ultimo giorno utile per pagare la rata r senza far scattare la decadenza (None = nessun termine)."""
     t, n, ultima = regola.tolleranza_giorni, r["numero_rata"], rate[-1]["numero_rata"]
     if regola.tipo_regola == "tolleranza":
-        quinquies = pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale"
+        quinquies = pratica.get("tipo_atto") == "Rottamazione quinquies" or (pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale")
         return r["data_scadenza_effettiva"] if quinquies and n not in (1, ultima) else _plus(r["data_scadenza_effettiva"], t)
     if regola.tipo_regola == "rata_successiva":
         nxt = next((x for x in rate if x["numero_rata"] == n + 1), None)
@@ -97,7 +98,7 @@ def _valuta_non_pagate(pratica: dict, rate: list[dict], regola: RegolaDecadenza,
 
     if regola.tipo_regola == "tolleranza":
         r = overdue[0]
-        quinquies = pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale"
+        quinquies = pratica.get("tipo_atto") == "Rottamazione quinquies" or (pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale")
         if quinquies and r["numero_rata"] not in (1, rate[-1]["numero_rata"]):
             return "superato", f"Rata {r['numero_rata']} non pagata entro la scadenza (nessuna tolleranza sulle rate intermedie)", r["data_scadenza_effettiva"]
         limite = _plus(r["data_scadenza_effettiva"], t)

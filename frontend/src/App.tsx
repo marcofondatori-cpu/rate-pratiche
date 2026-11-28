@@ -5,6 +5,7 @@ import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
 import RegistroAttivitaPage from "@/pages/RegistroAttivita";
 import Piattaforma from "@/pages/Piattaforma";
+import Presentazione from "@/pages/Presentazione";
 import GestioneAbbonamento from "@/pages/GestioneAbbonamento";
 import ClienteDetail from "@/pages/ClienteDetail";
 import Clienti from "@/pages/Clienti";
@@ -23,6 +24,7 @@ export default function App() {
       <Routes>
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />
+        <Route path="/presentazione" element={<Presentazione />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/clienti" element={<Clienti />} />

@@ -11,7 +11,7 @@ from typing import Optional
 from emergentintegrations.llm.chat import FileContent, LlmChat, StreamDone, TextDelta, UserMessage
 
 from lib.rate import DECORRENZA_ROTTAMAZIONE, PRIMA_RATA_ROTTAMAZIONE, tasso_default, decorrenza_avviso_bonario, prima_scadenza_avviso_bonario
-from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione, RataAtto
+from models.schemas import ENTI, TIPI_ATTO, CartellaItem, EstrazioneCliente, EstrazionePratica, Estrazione, RataAtto
 
 logger = logging.getLogger(__name__)
 MODELS = ["gemini-3.1-pro-preview", "gemini-2.5-flash"]  # il secondo come riserva se il primo non risponde
@@ -35,6 +35,7 @@ Estrai i dati e rispondi SOLO con un oggetto JSON valido, senza testo prima o do
    "tasso_interessi": number|null,
    "decorrenza_interessi": "YYYY-MM-DD"|null,
    "tramite_studio": bool,
+   "cartelle": [{{"numero": str, "importo": number|null, "anno": str|null}}],
    "note": str|null
  }},
  "piano_documento": [{{"numero_rata": int, "data_scadenza": "YYYY-MM-DD"|null, "quota_capitale": number|null, "interessi": number|null, "importo": number|null}}],
@@ -46,7 +47,7 @@ Regole:
 - codice_fiscale_piva: codice fiscale o partita IVA del contribuente, maiuscolo senza spazi.
 - ente: Agenzia delle Entrate per avvisi bonari/accertamenti; ADER per cartelle e rottamazioni (Agenzia delle Entrate-Riscossione); INPS; "Comune/Tributi Locali" per IMU/TARI ecc.
 - numero_atto: numero della cartella, codice atto / protocollo della comunicazione, o identificativo della definizione.
-- Piano di rateizzazione/dilazione ADER (provvedimento di accoglimento, "piano di ammortamento") che raccoglie PIÙ cartelle: è UNA sola pratica. tipo_atto "Cartella Esattoriale", ente "ADER" (o "INPS" se i carichi sono solo contributi INPS), numero_atto = numero/protocollo del provvedimento o del piano di rateizzazione (NON il numero di una singola cartella), data_notifica = data del provvedimento, importo_totale = totale rateizzato, cadenza di solito "Mensile", piano_documento = tutte le rate del piano; in "note" elenca i numeri delle cartelle comprese.
+- Piano di rateizzazione/dilazione ADER (provvedimento di accoglimento, "piano di ammortamento") che raccoglie PIÙ cartelle: è UNA sola pratica. tipo_atto "Cartella Esattoriale", ente "ADER" (o "INPS" se i carichi sono solo contributi INPS), numero_atto = numero/protocollo del provvedimento o del piano di rateizzazione (NON il numero di una singola cartella), data_notifica = data del provvedimento, importo_totale = totale rateizzato, cadenza di solito "Mensile", piano_documento = tutte le rate del piano; in "cartelle" elenca OGNI cartella compresa nel piano (numero completo, importo rateizzato di quella cartella, anno se indicato). Per atti con una sola cartella o non ADER "cartelle" può essere vuota.
 - importo_totale: importo complessivo da pagare in euro (numero con il punto decimale, es. 1234.56). Se c'è un piano rate, la somma delle rate.
 - Se l'atto riporta un piano rate, usa numero rate, cadenza e data della prima rata. Rottamazione-quinquies: rate bimestrali (fino a 54) con scadenze 31/7/2026, 30/9, 30/11, poi 31/1, 31/3, 31/5, 31/7, 30/9, 30/11 di ogni anno; interessi 3% dal 1/8/2026. Rottamazioni precedenti: la cadenza indicata.
 - Avvisi bonari / comunicazioni di irregolarità: le rate sono SEMPRE trimestrali (mai mensili); numero_rate = massimo indicato (8 o 20); le rate successive alla prima scadono l'ultimo giorno di ciascun trimestre successivo → "a_fine_trimestre": true; interessi di dilazione 3,5% annuo ("tasso_interessi": 3.5) dal primo giorno del secondo mese successivo alla data di elaborazione ("decorrenza_interessi").
@@ -82,6 +83,15 @@ def _num(v) -> Optional[float]:
         return round(float(v), 2) if v is not None else None
     except (TypeError, ValueError):
         return None
+
+
+def _cartelle(v) -> list[CartellaItem]:
+    out = []
+    for x in v or []:
+        if isinstance(x, dict) and str(x.get("numero") or "").strip():
+            out.append(CartellaItem(numero=re.sub(r"\s+", "", str(x["numero"]))[:60], importo=_num(x.get("importo")),
+                                    anno=str(x["anno"]) if x.get("anno") else None))
+    return out
 
 
 def _normalize(raw: dict) -> Estrazione:
@@ -150,7 +160,7 @@ def _normalize(raw: dict) -> Estrazione:
         pratica=EstrazionePratica(tipo_atto=tipo, ente=ente, numero_atto=p.get("numero_atto") or None,
                                   data_notifica=notifica, importo_totale=importo, numero_rate=n, cadenza_rate=cad,
                                   data_prima_scadenza=prima, a_fine_trimestre=fine_trim, tasso_interessi=tasso,
-                                  decorrenza_interessi=decorrenza, tramite_studio=tramite, note=(p.get("note") or None)),
+                                  decorrenza_interessi=decorrenza, tramite_studio=tramite, cartelle=_cartelle(p.get("cartelle")), note=(p.get("note") or None)),
         avvisi=avvisi,
         confidenza=raw.get("confidenza") if raw.get("confidenza") in ("alta", "media", "bassa") else "media",
     )

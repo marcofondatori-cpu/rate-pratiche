@@ -83,6 +83,17 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - GET /api/clienti/{id}/piano.pdf[?pratica_id=][&solo_da_pagare=true] (reportlab, routers/stampa.py): intestazione logo o nome studio, per pratica totali + tabella rate (pagate in verde con data, scadute in rosso). Pulsanti: "PDF di tutte le pratiche", "PDF solo rate da pagare" (scheda cliente), "Scarica piano PDF" (card pratica).
 - Logo: collection `impostazioni` key "logo"; GET /api/studio/logo-info, GET /api/studio/logo (staff), POST/DELETE /api/studio/logo (admin, PNG/JPG ≤2 MB, 415/413). UI: pagina Collaboratori → "Logo per i PDF".
 
+## Cartelle comprese (piani ADER)
+- Pratica.cartelle: [{numero, importo, anno}] — estratte dall'AI dal piano di rateizzazione ADER (campo "cartelle") e modificabili nella card pratica (PUT /api/pratiche/{id}/cartelle). Card mostra elenco + totale per le Cartelle Esattoriali.
+
+## Pagamenti in ritardo
+- ScadenzaRow.pagata_in_ritardo = pagata con data_pagamento > data_scadenza_effettiva → etichetta "in ritardo" in tabella.
+- lib/decadenza.limite_rata: termine consentito per regola (tolleranza: +gg, quinquies intermedie: scadenza; rata_successiva: 1ª/ultima +gg, altre = scadenza rata successiva; n_rate/nessuna: nessun termine). Rate pagate oltre il termine → SOLO avviso "attenzione" nel pannello decadenza/email ("verifica la decadenza"); nessun cambio di stato automatico (scelta utente).
+
+## Invio piano al cliente via email
+- Scheda cliente → "Invia al cliente via email": scelta (tutte / solo da pagare / singola pratica), anteprima destinatario (email del cliente in archivio), risposte a = email del referente del cliente (collection referenti), testo modificabile.
+- GET /api/clienti/{id}/invio-anteprima, POST /api/clienti/{id}/invia-piano {pratica_id, solo_da_pagare, messaggio}. Il proxy email Emergent non supporta allegati: l'email contiene il pulsante "Scarica il piano (PDF)" → GET /api/pubblico/piano/{token} (token casuale, collection pdf_link, valido 30 giorni, nessun login). Log in invii_email. 422 se il cliente non ha email; 503 se email sospese (crediti).
+
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
 - Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.

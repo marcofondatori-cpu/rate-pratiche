@@ -42,6 +42,16 @@ class ClienteListItem(Cliente):
 
 
 # ---------- Pratiche ----------
+class CartellaItem(BaseModel):
+    numero: str = Field(min_length=1, max_length=60)
+    importo: Optional[float] = None
+    anno: Optional[str] = None  # anno di riferimento / ruolo
+
+
+class CartelleIn(BaseModel):
+    cartelle: list[CartellaItem] = Field(default_factory=list, max_length=300)
+
+
 class PianoIn(BaseModel):
     data_prima_scadenza: date
     importo_totale: float = Field(gt=0)
@@ -73,6 +83,7 @@ class PraticaIn(PianoIn):
     note: Optional[str] = None
     documento_id: Optional[str] = None  # documento importato da allegare alla pratica
     tramite_studio: bool = False  # avviso bonario ricevuto tramite lo studio (intermediario): 30 giorni
+    cartelle: list[CartellaItem] = Field(default_factory=list)  # piano ADER: cartelle comprese
 
 
 class Pratica(BaseModel):
@@ -89,6 +100,7 @@ class Pratica(BaseModel):
     tasso_interessi: float = 0
     decorrenza_interessi: Optional[str] = None
     tramite_studio: bool = False
+    cartelle: list[CartellaItem] = Field(default_factory=list)
     totale_interessi: float = 0
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
@@ -125,6 +137,7 @@ class ScadenzaRow(Scadenza):
     tipo_atto: TipoAtto
     numero_atto: str
     ente: Ente
+    pagata_in_ritardo: bool = False  # pagata dopo la data di scadenza
 
 
 class PagamentoIn(BaseModel):
@@ -197,6 +210,7 @@ class EstrazionePratica(BaseModel):
     tasso_interessi: Optional[float] = None
     decorrenza_interessi: Optional[str] = None
     tramite_studio: bool = False
+    cartelle: list[CartellaItem] = Field(default_factory=list)
     note: Optional[str] = None
 
 
@@ -319,3 +333,23 @@ class PrimaScadenzaOut(BaseModel):
 class LogoInfo(BaseModel):
     presente: bool
     filename: Optional[str] = None
+
+
+class InvioAnteprimaOut(BaseModel):
+    destinatario: Optional[str] = None  # email del cliente in archivio
+    risposte_a: Optional[str] = None  # email del referente del cliente
+    referente: Optional[str] = None
+    oggetto: str
+    messaggio: str
+
+
+class InvioPianoIn(BaseModel):
+    pratica_id: Optional[str] = None
+    solo_da_pagare: bool = False
+    messaggio: str = Field(min_length=1, max_length=2000)  # testo semplice, inserito escapato nel modello
+
+
+class InvioPianoOut(BaseModel):
+    inviato_a: str
+    risposte_a: Optional[str] = None
+    link_valido_fino: str

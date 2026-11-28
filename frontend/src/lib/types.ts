@@ -61,6 +61,7 @@ export interface PraticaIn extends PianoIn {
   note: string | null;
   documento_id: string | null;
   tramite_studio: boolean;
+  cartelle: CartellaItem[];
 }
 
 export interface Pratica {
@@ -77,6 +78,7 @@ export interface Pratica {
   tasso_interessi: number;
   decorrenza_interessi: string | null;
   tramite_studio: boolean;
+  cartelle: CartellaItem[];
   totale_interessi: number;
   stato_pratica: StatoPratica;
   note: string | null;
@@ -136,6 +138,7 @@ export interface ScadenzaRow extends Scadenza {
   tipo_atto: TipoAtto;
   numero_atto: string;
   ente: Ente;
+  pagata_in_ritardo: boolean;
 }
 
 export interface PagamentoIn {
@@ -207,6 +210,7 @@ export interface EstrazionePratica {
   tasso_interessi: number | null;
   decorrenza_interessi: string | null;
   tramite_studio: boolean;
+  cartelle: CartellaItem[];
   note: string | null;
 }
 
@@ -299,4 +303,34 @@ export const PRIMA_RATA_ROTTAMAZIONE = "2026-07-31";
 export interface LogoInfo {
   presente: boolean;
   filename: string | null;
+}
+
+export interface CartellaItem {
+  numero: string;
+  importo: number | null;
+  anno: string | null;
+}
+
+export interface CartelleIn {
+  cartelle: CartellaItem[];
+}
+
+export interface InvioAnteprimaOut {
+  destinatario: string | null;
+  risposte_a: string | null;
+  referente: string | null;
+  oggetto: string;
+  messaggio: string;
+}
+
+export interface InvioPianoIn {
+  pratica_id: string | null;
+  solo_da_pagare: boolean;
+  messaggio: string;
+}
+
+export interface InvioPianoOut {
+  inviato_a: string;
+  risposte_a: string | null;
+  link_valido_fino: string;
 }

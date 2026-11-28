@@ -195,6 +195,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
         stato_pratica: "Attiva",
         note: atto.note.trim() || null,
         documento_id: imp?.documento.id ?? null,
+        cartelle: imp?.estrazione.pratica.cartelle ?? [],
         tramite_studio: atto.tipo_atto === "Avviso Bonario" && atto.tramite_studio,
       };
       return apiPost<PraticaDettaglio>("/pratiche", body);

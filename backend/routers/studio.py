@@ -14,7 +14,7 @@ from lib.dates import today_iso
 from lib.db import db
 from lib.rate import genera_piano, prima_scadenza_avviso_bonario
 from models.schemas import (
-    Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
+    CartelleIn, Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
     PraticaDettaglio, PraticaIn, PraticaStatoIn, PrimaScadenzaOut, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
 )
 
@@ -58,6 +58,7 @@ async def _rows(scadenze: list[dict]) -> list[ScadenzaRow]:
             **{**s, "stato": stato}, badge=_badge(s, oggi, tra7), numero_rate=p["numero_rate"],
             cliente_id=c["id"], ragione_sociale=c["ragione_sociale"], referente_studio=c.get("referente_studio"),
             tipo_atto=p["tipo_atto"], numero_atto=p["numero_atto"], ente=p["ente"],
+            pagata_in_ritardo=bool(s["stato"] == "Pagata" and s.get("data_pagamento") and s["data_pagamento"] > s["data_scadenza_effettiva"]),
         ))
     return out
 
@@ -320,6 +321,15 @@ async def paga_scadenza(scadenza_id: str, body: PagamentoIn):
     await _sync_stato_pratica(doc["pratica_id"])
     await aggiorna_decadenze()
     return (await _rows([doc]))[0]
+
+
+@router.put("/pratiche/{pratica_id}/cartelle", response_model=Pratica)
+async def aggiorna_cartelle(pratica_id: str, body: CartelleIn):
+    doc = await db.pratiche.find_one_and_update(
+        {"id": pratica_id}, {"$set": {"cartelle": [c.model_dump() for c in body.cartelle]}}, projection=P, return_document=True)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Pratica non trovata")
+    return Pratica(**doc)
 
 
 @router.post("/pratiche/{pratica_id}/pagamenti", response_model=PagamentiOut)

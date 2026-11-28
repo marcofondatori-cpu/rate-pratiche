@@ -13,6 +13,7 @@ Quando il limite è superato la pratica Attiva diventa Decaduta in automatico, s
 riportata manualmente ad Attiva (decadenza_override)."""
 
 from datetime import date, datetime, timedelta, timezone
+from typing import Optional
 
 from lib.dates import today_iso
 from lib.db import db
@@ -37,8 +38,45 @@ def _plus(d: str, days: int) -> str:
     return (date.fromisoformat(d) + timedelta(days=days)).isoformat()
 
 
+def limite_rata(pratica: dict, r: dict, rate: list[dict], regola: RegolaDecadenza) -> Optional[str]:
+    """Ultimo giorno utile per pagare la rata r senza far scattare la decadenza (None = nessun termine)."""
+    t, n, ultima = regola.tolleranza_giorni, r["numero_rata"], rate[-1]["numero_rata"]
+    if regola.tipo_regola == "tolleranza":
+        quinquies = pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale"
+        return r["data_scadenza_effettiva"] if quinquies and n not in (1, ultima) else _plus(r["data_scadenza_effettiva"], t)
+    if regola.tipo_regola == "rata_successiva":
+        nxt = next((x for x in rate if x["numero_rata"] == n + 1), None)
+        return _plus(r["data_scadenza_effettiva"], t) if n == 1 or nxt is None else nxt["data_scadenza_effettiva"]
+    return None  # n_rate / nessuna: un pagamento tardivo non fa decadere da solo
+
+
+def pagate_oltre_termine(pratica: dict, rate: list[dict], regola: RegolaDecadenza) -> list[tuple[dict, str]]:
+    rate = sorted(rate, key=lambda r: r["numero_rata"])
+    out = []
+    for r in rate:
+        if r["stato"] == "Pagata" and r.get("data_pagamento"):
+            lim = limite_rata(pratica, r, rate, regola)
+            if lim and r["data_pagamento"] > lim:
+                out.append((r, lim))
+    return out
+
+
 def valuta(pratica: dict, rate: list[dict], regola: RegolaDecadenza, oggi: str):
-    """Ritorna (livello, motivo, data_limite) oppure None se nessun rischio."""
+    """Ritorna (livello, motivo, data_limite) oppure None se nessun rischio. I pagamenti oltre il termine
+    consentito generano solo un avviso ("attenzione"): la decisione sulla decadenza resta allo studio."""
+    res = _valuta_non_pagate(pratica, rate, regola, oggi)
+    if res and res[0] == "superato":
+        return res
+    tardive = [] if regola.tipo_regola == "nessuna" or not rate else pagate_oltre_termine(pratica, rate, regola)
+    if tardive:
+        r, lim = tardive[0]
+        altre = f" (e altre {len(tardive) - 1})" if len(tardive) > 1 else ""
+        return ("attenzione", f"Rata {r['numero_rata']} pagata il {date.fromisoformat(r['data_pagamento']).strftime('%d/%m/%Y')} "
+                f"oltre il termine del {date.fromisoformat(lim).strftime('%d/%m/%Y')}{altre}: verifica la decadenza", lim)
+    return res
+
+
+def _valuta_non_pagate(pratica: dict, rate: list[dict], regola: RegolaDecadenza, oggi: str):
     rate = sorted(rate, key=lambda r: r["numero_rata"])
     unpaid = [r for r in rate if r["stato"] != "Pagata"]
     overdue = [r for r in unpaid if r["data_scadenza_effettiva"] < oggi]

@@ -10,6 +10,8 @@ import { DecadenzaBadge } from "@/components/DecadenzaPanel";
 import DocumentiPratica from "@/components/DocumentiPratica";
 import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import RegistraPagamenti from "@/components/RegistraPagamenti";
+import CartellePratica from "@/components/CartellePratica";
+import InviaPiano from "@/components/InviaPiano";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiDownload, apiGet, apiPatch, errorMessage } from "@/lib/api";
@@ -27,7 +29,7 @@ async function scaricaPdf(path: string, nome: string) {
   }
 }
 
-function RiepilogoCliente({ scadenze, oggi, clienteId }: { scadenze: ScadenzaRow[]; oggi: string; clienteId: string }) {
+function RiepilogoCliente({ scadenze, oggi, clienteId, pratiche }: { scadenze: ScadenzaRow[]; oggi: string; clienteId: string; pratiche: Pratica[] }) {
   const totale = scadenze.reduce((s, x) => s + x.importo_rata, 0);
   const versato = scadenze.filter((x) => x.stato === "Pagata").reduce((s, x) => s + x.importo_rata, 0);
   const scadute = scadenze.filter((x) => x.stato !== "Pagata" && x.data_scadenza_effettiva < oggi);
@@ -70,6 +72,7 @@ function RiepilogoCliente({ scadenze, oggi, clienteId }: { scadenze: ScadenzaRow
         <Button variant="outline" size="sm" onClick={() => scaricaPdf(`/clienti/${clienteId}/piano.pdf?solo_da_pagare=true`, "rate_da_pagare.pdf")} data-testid="btn-pdf-da-pagare">
           <FileDown className="size-4" /> PDF solo rate da pagare
         </Button>
+        <InviaPiano clienteId={clienteId} pratiche={pratiche} />
       </div>
     </div>
   );
@@ -171,6 +174,7 @@ function PraticaCard({ p, scadenze, decadenza }: { p: Pratica; scadenze: Scadenz
           options={STATI_PRATICA.map((s) => ({ value: s, label: `Stato: ${s}` }))}
         />
       </div>
+      <CartellePratica p={p} />
       <RegistraPagamenti p={p} scadenze={scadenze} />
       <Button className="mt-2 w-full" variant="ghost" size="sm" onClick={() => scaricaPdf(`/clienti/${p.cliente_id}/piano.pdf?pratica_id=${p.id}`, "piano.pdf")} data-testid={`btn-pdf-pratica-${p.id}`}>
         <FileDown className="size-4" /> Scarica piano PDF
@@ -224,7 +228,7 @@ export default function ClienteDetail() {
         )}
       </div>
 
-      {d && d.scadenze.length > 0 && riepilogo.data && <RiepilogoCliente scadenze={d.scadenze} oggi={riepilogo.data.oggi} clienteId={d.cliente.id} />}
+      {d && d.scadenze.length > 0 && riepilogo.data && <RiepilogoCliente scadenze={d.scadenze} oggi={riepilogo.data.oggi} clienteId={d.cliente.id} pratiche={d.pratiche} />}
 
       <h2 className="mb-3 text-xl font-semibold tracking-tight">Pratiche</h2>
       {d && d.pratiche.length === 0 && (

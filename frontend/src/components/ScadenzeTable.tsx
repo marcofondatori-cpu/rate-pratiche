@@ -108,6 +108,11 @@ export default function ScadenzeTable({ rows, loading, error, showCliente = true
                 </TableCell>
                 <TableCell className="text-sm">
                   <span className="font-mono">{r.data_pagamento ? formatData(r.data_pagamento) : "—"}</span>
+                  {r.pagata_in_ritardo && (
+                    <span className="ml-1.5 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900" data-testid="badge-pagata-in-ritardo">
+                      in ritardo
+                    </span>
+                  )}
                   {r.note_pagamento && <p className="max-w-[180px] truncate text-xs text-muted-foreground">{r.note_pagamento}</p>}
                 </TableCell>
                 <TableCell className="text-right">

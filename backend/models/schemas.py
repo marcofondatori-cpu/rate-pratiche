@@ -394,3 +394,13 @@ class StatoCalendario(BaseModel):
     creati: int = 0
     aggiornati: int = 0
     errori: int = 0
+
+
+class StatoSheets(BaseModel):
+    collegato: bool
+    titolo: str
+    url: Optional[str] = None
+    in_corso: bool = False
+    ultima_sync: Optional[datetime] = None
+    righe: int = 0
+    errore: Optional[str] = None

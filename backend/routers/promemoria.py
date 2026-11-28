@@ -15,8 +15,8 @@ from lib.auth import require_role, require_staff
 from lib.dates import today_iso
 from lib.db import db
 from lib.promemoria import esegui_promemoria
-from lib.google import CAL_NOME, calendar_attivo, sincronizza_calendario
-from models.schemas import EsitoPromemoria, Referente, ReferenteIn, StatoCalendario
+from lib.google import CAL_NOME, SHEET_TITOLO, calendar_attivo, sheets_attivo, sincronizza_calendario, sincronizza_sheets
+from models.schemas import EsitoPromemoria, Referente, ReferenteIn, StatoCalendario, StatoSheets
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -132,3 +132,36 @@ async def avvia_sync_calendario(member: dict = Depends(require_staff)):
         _bg(_sync_bg())
     _sync_in_corso.add(1)
     return await stato_calendario(member)
+
+
+# ---------- Google Sheets ----------
+@router.get("/sheets/google", response_model=StatoSheets)
+async def stato_sheets(_: dict = Depends(require_staff)):
+    cfg = await db.impostazioni.find_one({"key": "gsheets"}, {"_id": 0}) or {}
+    u = cfg.get("ultima_sync") or {}
+    return StatoSheets(collegato=sheets_attivo(), titolo=SHEET_TITOLO, url=cfg.get("url"), in_corso=bool(_sheets_in_corso),
+                       ultima_sync=u.get("at"), righe=u.get("righe", 0), errore=cfg.get("errore"))
+
+
+_sheets_in_corso: set = set()
+
+
+async def _sheets_bg() -> None:
+    try:
+        await sincronizza_sheets()
+        await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"errore": None}})
+    except Exception as e:
+        logger.exception("sincronizzazione Google Sheets fallita")
+        await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"errore": str(e)[:200]}}, upsert=True)
+    finally:
+        _sheets_in_corso.clear()
+
+
+@router.post("/sheets/google/sincronizza", response_model=StatoSheets, status_code=202)
+async def avvia_sync_sheets(member: dict = Depends(require_staff)):
+    if not sheets_attivo():
+        raise HTTPException(status_code=409, detail="Google Sheets non collegato")
+    if not _sheets_in_corso:
+        _sheets_in_corso.add(1)
+        _bg(_sheets_bg())
+    return await stato_sheets(member)

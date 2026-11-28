@@ -4,7 +4,7 @@ agli amministratori un riepilogo di tutto lo studio. Template solo lato server, 
 import logging
 import os
 
-from lib.google import calendar_attivo, gmail_attivo, gmail_send, sincronizza_calendario
+from lib.google import calendar_attivo, gmail_attivo, gmail_send, sheets_attivo, sincronizza_calendario, sincronizza_sheets
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 
@@ -227,6 +227,11 @@ async def esegui_promemoria(solo_a: str | None = None) -> dict:
             await sincronizza_calendario()
         except Exception as e:
             errori.append(f"Google Calendar: {type(e).__name__}")
+    if not solo_a and sheets_attivo():
+        try:
+            await sincronizza_sheets()
+        except Exception as e:
+            errori.append(f"Google Sheets: {type(e).__name__}")
 
     esito = {"data": oggi, "inviati": inviati, "referenti_senza_email": saltati, "errori": errori,
              "rate": len(rows), "prova": bool(solo_a), "at": datetime.now(timezone.utc)}

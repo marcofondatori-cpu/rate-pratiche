@@ -372,3 +372,13 @@ export interface StatoCalendario {
   aggiornati: number;
   errori: number;
 }
+
+export interface StatoSheets {
+  collegato: boolean;
+  titolo: string;
+  url: string | null;
+  in_corso: boolean;
+  ultima_sync: string | null;
+  righe: number;
+  errore: string | null;
+}

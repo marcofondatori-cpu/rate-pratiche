@@ -9,6 +9,7 @@ import DecadenzaPanel from "@/components/DecadenzaPanel";
 import FieldSelect from "@/components/FieldSelect";
 import PageHeader from "@/components/PageHeader";
 import ReportMensile from "@/components/ReportMensile";
+import GoogleSheetsSync from "@/components/GoogleSheetsSync";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
@@ -106,6 +107,7 @@ export default function Dashboard() {
           </>
         }
       />
+      <GoogleSheetsSync />
 
       <div className="mb-6 grid grid-cols-1 gap-4 md:grid-cols-3">
         <Kpi

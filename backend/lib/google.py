@@ -151,7 +151,9 @@ async def sincronizza_calendario() -> dict:
         giorno = s["data_scadenza_effettiva"]
         body = {"summary": titolo, "description": desc, "start": {"date": giorno},
                 "end": {"date": (date.fromisoformat(giorno) + timedelta(days=1)).isoformat()},
-                "colorId": "10" if pagata else "11", "transparency": "transparent"}
+                "colorId": "10" if pagata else "11", "transparency": "transparent",
+                # rate da pagare: avviso il giorno prima alle 9:00 (evento di un giorno: 15 h prima della mezzanotte)
+                "reminders": {"useDefault": False, "overrides": [] if pagata else [{"method": "popup", "minutes": 900}]}}
         h = hashlib.sha1(repr(sorted(body.items())).encode()).hexdigest()
         if s.get("gcal_hash") == h and s.get("gcal_event_id"):
             continue
@@ -172,4 +174,77 @@ async def sincronizza_calendario() -> dict:
         await db.scadenze.update_one({"id": s["id"]}, {"$set": {"gcal_event_id": r.json()["id"], "gcal_hash": h}})
     esito = {"at": datetime.now(timezone.utc), "creati": creati, "aggiornati": aggiornati, "errori": errori, "calendario": CAL_NOME}
     await db.impostazioni.update_one({"key": "gcal"}, {"$set": {"ultima_sync": esito}})
+    return esito
+
+
+# ---------- Google Sheets ----------
+SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
+SHEET_TITOLO = "Rate studio · Atena Consulting"
+SHEET_TAB = "Rate"
+SHEET_HEADER = ["Cliente", "CF / P.IVA", "Referente", "Tipo atto", "Numero atto", "Ente", "Stato pratica", "Rata",
+                "Scadenza", "Capitale", "Interessi", "Importo rata", "Stato rata", "Data pagamento", "Pagata in ritardo"]
+
+
+def sheets_attivo() -> bool:
+    return bool(os.environ.get("GSHEETS_CONNECTION_ID"))
+
+
+def _it(iso: Optional[str]) -> str:
+    return date.fromisoformat(iso[:10]).strftime("%d/%m/%Y") if iso else ""
+
+
+async def _spreadsheet_id(cid: str) -> str:
+    """Foglio dedicato (creato una volta dall'app)."""
+    cfg = await db.impostazioni.find_one({"key": "gsheets", "connection_id": cid})
+    if cfg:
+        r = await call_provider(cid, "GET", f"{SHEETS_API}/{cfg['spreadsheet_id']}", params={"fields": "spreadsheetId"})
+        if r.status_code == 200:
+            return cfg["spreadsheet_id"]
+    r = await call_provider(cid, "POST", SHEETS_API, json={
+        "properties": {"title": SHEET_TITOLO, "locale": "it_IT", "timeZone": os.environ.get("APP_TZ", "Europe/Rome")},
+        "sheets": [{"properties": {"title": SHEET_TAB, "gridProperties": {"frozenRowCount": 1}}}]})
+    if r.status_code >= 300:
+        raise ConnectorError("provider_error", f"Creazione foglio non riuscita ({r.status_code})")
+    body = r.json()
+    await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"connection_id": cid, "spreadsheet_id": body["spreadsheetId"],
+                                                                     "url": body.get("spreadsheetUrl")}}, upsert=True)
+    sheet_id = body["sheets"][0]["properties"]["sheetId"]
+    await call_provider(cid, "POST", f"{SHEETS_API}/{body['spreadsheetId']}:batchUpdate", json={"requests": [
+        {"repeatCell": {"range": {"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": 1},
+                        "cell": {"userEnteredFormat": {"textFormat": {"bold": True}, "backgroundColor": {"red": 0.88, "green": 0.92, "blue": 0.96}}},
+                        "fields": "userEnteredFormat(textFormat,backgroundColor)"}},
+        {"setBasicFilter": {"filter": {"range": {"sheetId": sheet_id}}}},
+        {"repeatCell": {"range": {"sheetId": sheet_id, "startRowIndex": 1, "startColumnIndex": 9, "endColumnIndex": 12},
+                        "cell": {"userEnteredFormat": {"numberFormat": {"type": "CURRENCY", "pattern": "€ #,##0.00"}}},
+                        "fields": "userEnteredFormat.numberFormat"}}]})
+    return body["spreadsheetId"]
+
+
+async def sincronizza_sheets() -> dict:
+    """Riscrive la scheda "Rate" con tutte le rate dello studio (ordinate per scadenza)."""
+    cid = os.environ["GSHEETS_CONNECTION_ID"]
+    sid = await _spreadsheet_id(cid)
+    pratiche = {p["id"]: p async for p in db.pratiche.find({}, {"_id": 0})}
+    clienti = {c["id"]: c async for c in db.clienti.find({}, {"_id": 0})}
+    rows = []
+    async for s in db.scadenze.find({}, {"_id": 0}).sort([("data_scadenza_effettiva", 1), ("numero_rata", 1)]):
+        p = pratiche.get(s["pratica_id"])
+        c = clienti.get(p["cliente_id"]) if p else None
+        if not p or not c:
+            continue
+        ritardo = s["stato"] == "Pagata" and s.get("data_pagamento") and s["data_pagamento"] > s["data_scadenza_effettiva"]
+        rows.append([c["ragione_sociale"], c["codice_fiscale_piva"], c.get("referente_studio") or "", p["tipo_atto"], p["numero_atto"],
+                     p["ente"], p["stato_pratica"], f"{s['numero_rata']}/{p['numero_rate']}", _it(s["data_scadenza_effettiva"]),
+                     s.get("quota_capitale", 0), s.get("interessi", 0), s["importo_rata"],
+                     "Pagata" if s["stato"] == "Pagata" else "Da pagare", _it(s.get("data_pagamento")), "Sì" if ritardo else ""])
+    rng = f"'{SHEET_TAB}'"
+    r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values/{rng}!A:Z:clear", json={})
+    if r.status_code >= 300:
+        raise ConnectorError("provider_error", f"Pulizia foglio non riuscita ({r.status_code})")
+    r = await call_provider(cid, "PUT", f"{SHEETS_API}/{sid}/values/{rng}!A1", params={"valueInputOption": "USER_ENTERED"},
+                            json={"values": [SHEET_HEADER] + rows})
+    if r.status_code >= 300:
+        raise ConnectorError("provider_error", f"Scrittura foglio non riuscita ({r.status_code})")
+    esito = {"at": datetime.now(timezone.utc), "righe": len(rows)}
+    await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"ultima_sync": esito}})
     return esito

@@ -196,6 +196,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
         note: atto.note.trim() || null,
         documento_id: imp?.documento.id ?? null,
         cartelle: imp?.estrazione.pratica.cartelle ?? [],
+        piano_ufficiale: usaPianoDoc ? pianoDoc : null,
         tramite_studio: atto.tipo_atto === "Avviso Bonario" && atto.tramite_studio,
       };
       return apiPost<PraticaDettaglio>("/pratiche", body);
@@ -262,13 +263,22 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
     setAtto((a) => ({ ...a, data_prima_scadenza: primaSuggerita }));
   }
 
-  const rate = anteprima.data ?? [];
+  // Piano completo nel documento (es. accoglimento ADER "alla francese"): si salva così com'è.
+  const pianoDoc = imp?.estrazione.piano_documento ?? [];
+  const docCompleto = pianoDoc.length > 1 && pianoDoc.every((r) => r.data_scadenza && r.importo != null);
+  const [usaDoc, setUsaDoc] = useState(true);
+  const usaPianoDoc = docCompleto && usaDoc;
+  const rateDoc: RataAnteprima[] = pianoDoc.map((r) => ({
+    numero_rata: r.numero_rata, data_scadenza_nominale: r.data_scadenza ?? "", data_scadenza_effettiva: r.data_scadenza ?? "", slittata: false,
+    quota_capitale: r.quota_capitale ?? (r.importo ?? 0) - (r.interessi ?? 0), interessi: r.interessi ?? 0, importo_rata: r.importo ?? 0,
+  }));
+  const rate = usaPianoDoc ? rateDoc : anteprima.data ?? [];
   const slittate = rate.filter((r) => r.slittata).length;
   const conInteressi = rate.some((r) => r.interessi > 0);
 
   // Comparison with the instalments written in the document.
   const pianoAtto = imp?.estrazione.piano_documento ?? [];
-  const hasAtto = pianoAtto.length > 0;
+  const hasAtto = pianoAtto.length > 0 && !usaPianoDoc;
   const byNum = new Map<number, RataAtto>(pianoAtto.map((r) => [r.numero_rata, r]));
   const dateDiff = (r: RataAnteprima) => {
     const a = byNum.get(r.numero_rata);
@@ -418,6 +428,15 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
 
       {step === 2 && (
         <div className="animate-fade-up space-y-4" data-testid="wizard-step-anteprima">
+          {docCompleto && (
+            <label className="flex items-start gap-2.5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-950" data-testid="usa-piano-documento">
+              <Checkbox className="mt-0.5" checked={usaDoc} onCheckedChange={(v) => setUsaDoc(v === true)} data-testid="usa-piano-documento-check" />
+              <span>
+                <strong>Usa il piano scritto nel documento ({pianoDoc.length} rate)</strong>
+                <span className="block text-xs text-emerald-900/80">Date e importi esatti dell'ente (consigliato per i piani ADER). Togli la spunta per vedere il piano ricalcolato dall'app.</span>
+              </span>
+            </label>
+          )}
           <div className="grid gap-3 rounded-lg border bg-slate-50 p-4 text-sm sm:grid-cols-4">
             <div><p className="text-muted-foreground">Cliente</p><p className="font-medium" data-testid="anteprima-cliente">{clienteNome}</p></div>
             <div><p className="text-muted-foreground">Atto</p><p className="font-medium">{atto.tipo_atto} · <span className="font-mono">{atto.numero_atto}</span></p></div>

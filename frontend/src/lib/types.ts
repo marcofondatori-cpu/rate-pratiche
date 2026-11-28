@@ -63,6 +63,7 @@ export interface PraticaIn extends PianoIn {
   documento_id: string | null;
   tramite_studio: boolean;
   cartelle: CartellaItem[];
+  piano_ufficiale: RataAtto[] | null;
 }
 
 export interface Pratica {
@@ -80,6 +81,7 @@ export interface Pratica {
   decorrenza_interessi: string | null;
   tramite_studio: boolean;
   cartelle: CartellaItem[];
+  piano_da_agenzia: boolean;
   totale_interessi: number;
   stato_pratica: StatoPratica;
   note: string | null;

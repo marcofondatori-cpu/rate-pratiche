@@ -86,6 +86,11 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 ## Cartelle comprese (piani ADER)
 - Pratica.cartelle: [{numero, importo, anno}] — estratte dall'AI dal piano di rateizzazione ADER (campo "cartelle") e modificabili nella card pratica (PUT /api/pratiche/{id}/cartelle). Card mostra elenco + totale per le Cartelle Esattoriali.
 
+## Piano ufficiale dal documento (accoglimento ADER)
+- PraticaIn.piano_ufficiale: [RataAtto] → POST /api/pratiche salva le rate ESATTE del documento (date/importi/capitale/interessi) invece del ricalcolo; Pratica.piano_da_agenzia=true. 422 se manca data o importo.
+- Wizard step 3: se l'AI ha letto un piano completo (>1 rata con data+importo) compare la casella "Usa il piano scritto nel documento (N rate)", spuntata di default; togliendola si vede il ricalcolo dell'app.
+- Prompt AI: accoglimento ADER = una pratica, numero_atto = identificativo istanza, importo_totale = importo complessivo rateizzato, cartelle = documenti elencati. Verificato su Accoglimento_AR089189085 (84 rate, 2 cartelle, 70.957,52 €).
+
 ## Pagamenti in ritardo
 - ScadenzaRow.pagata_in_ritardo = pagata con data_pagamento > data_scadenza_effettiva → etichetta "in ritardo" in tabella.
 - lib/decadenza.limite_rata: termine consentito per regola (tolleranza: +gg, quinquies intermedie: scadenza; rata_successiva: 1ª/ultima +gg, altre = scadenza rata successiva; n_rate/nessuna: nessun termine). Rate pagate oltre il termine → SOLO avviso "attenzione" nel pannello decadenza/email ("verifica la decadenza"); nessun cambio di stato automatico (scelta utente).

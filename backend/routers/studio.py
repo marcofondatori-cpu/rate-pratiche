@@ -229,9 +229,18 @@ async def anteprima_piano(body: PianoIn):
 async def create_pratica(body: PraticaIn):
     if not await db.clienti.find_one({"id": body.cliente_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Cliente non trovato")
-    piano = _piano(body)
+    if body.piano_ufficiale:  # piano dell'ente (es. ADER "alla francese"): salvato così com'è
+        uff = sorted(body.piano_ufficiale, key=lambda r: r.numero_rata)
+        if any(not r.data_scadenza or r.importo is None for r in uff):
+            raise HTTPException(status_code=422, detail="Ogni rata del piano del documento deve avere data e importo")
+        piano = [{"numero_rata": r.numero_rata, "data_scadenza_effettiva": r.data_scadenza, "importo_rata": round(r.importo, 2),
+                  "quota_capitale": round(r.quota_capitale if r.quota_capitale is not None else r.importo - (r.interessi or 0), 2),
+                  "interessi": round(r.interessi or 0, 2)} for r in uff]
+    else:
+        piano = _piano(body)
     pratica = Pratica(
-        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id", "decorrenza_interessi", "rata_minima"}),
+        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id", "decorrenza_interessi", "rata_minima", "piano_ufficiale"}),
+        piano_da_agenzia=bool(body.piano_ufficiale),
         numero_rate=len(piano),
         data_notifica=body.data_notifica.isoformat() if body.data_notifica else None,
         decorrenza_interessi=body.decorrenza_interessi.isoformat() if body.decorrenza_interessi else None,

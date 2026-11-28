@@ -85,6 +85,7 @@ class PraticaIn(PianoIn):
     documento_id: Optional[str] = None  # documento importato da allegare alla pratica
     tramite_studio: bool = False  # avviso bonario ricevuto tramite lo studio (intermediario): 30 giorni
     cartelle: list[CartellaItem] = Field(default_factory=list)  # piano ADER: cartelle comprese
+    piano_ufficiale: Optional[list["RataAtto"]] = Field(default=None, max_length=240)  # rate esatte dal documento dell'ente
 
 
 class Pratica(BaseModel):
@@ -102,6 +103,7 @@ class Pratica(BaseModel):
     decorrenza_interessi: Optional[str] = None
     tramite_studio: bool = False
     cartelle: list[CartellaItem] = Field(default_factory=list)
+    piano_da_agenzia: bool = False  # rate prese dal documento dell'ente
     totale_interessi: float = 0
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
@@ -366,3 +368,6 @@ class InvioLog(BaseModel):
     descrizione: str
     to: str
     inviato_da: Optional[str] = None  # utente dello studio, "automatico" per i promemoria
+
+
+PraticaIn.model_rebuild()

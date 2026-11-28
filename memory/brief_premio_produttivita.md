@@ -4,13 +4,26 @@
 
 ## Obiettivo
 Applicazione web in italiano per lo studio Atena Consulting srl che gestisce il premio di produttività (premio di risultato) del personale delle società del Gruppo Valiani: definizione dell'accordo e degli obiettivi, raccolta dei dati, calcolo del premio per dipendente, scelta denaro/welfare, prospetti, file per le paghe e verbale in PDF.
-Dimensione di partenza: più società del gruppo, circa 100 dipendenti in totale (da confermare).
+Dimensione di partenza: 3 società attive, 2 in arrivo (numero dipendenti da confermare).
 
-### Società del gruppo (da completare prima di incollare)
-| Società | P.IVA | Dipendenti | CCNL |
-|---|---|---|---|
-| (es. Valiani Spa) | | | |
-| (es. Valiani ... srl) | | | |
+### Società del gruppo
+| Società | Stato | P.IVA | Dipendenti | CCNL |
+|---|---|---|---|---|
+| Bellagio srl | attiva | | | |
+| Pasticciando srl | attiva | | | |
+| Bellagio due srl | attiva | | | |
+| Bellagio tre srl | in arrivo | | | |
+| Bellagio quattro srl | in arrivo | | | |
+
+Le società devono poter essere aggiunte dall'amministratore in qualsiasi momento (Bellagio tre e quattro si aggiungeranno dopo), senza modifiche al programma.
+
+### Archivi (database) da creare, separati per società
+1. **Dipendenti per società**: anagrafica di ogni dipendente legata alla sua società (vedi "Dati principali").
+2. **Ricavi dettagliati per società**: ricavi per periodo (mese), per voce/categoria e per punto vendita o reparto; base per gli obiettivi aziendali (fatturato, margine, crescita sul periodo precedente). Importazione da Excel/CSV.
+3. **Orari settimanali per dipendente**: per ogni settimana, ore previste e ore lavorate, straordinari, assenze per tipo; base per part-time, presenze e produttività per ora lavorata. Importazione da Excel/CSV.
+4. **Dettaglio analitico delle vendite**: singole vendite o righe di vendita con data, società, punto vendita/reparto, prodotto o categoria, quantità, importo e, quando disponibile, il dipendente o il turno; serve per gli indicatori di produttività (vendite per ora lavorata, per dipendente, per reparto). Importazione da Excel/CSV del gestionale di cassa.
+
+Collegamenti tra archivi: società → dipendenti → orari settimanali; società → ricavi; società → vendite (eventualmente → dipendente). Gli indicatori del premio si calcolano da questi archivi.
 
 ## Accessi (login separato, email e password, niente registrazione libera)
 - **Studio (amministratore e collaboratori)**: vede tutte le società, configura accordi, obiettivi, parametri fiscali, calcola, approva, esporta.

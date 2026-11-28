@@ -12,6 +12,30 @@ const piu7 = (iso: string) => {
   return d.toISOString().slice(0, 10);
 };
 
+const SOCIETA_PREMIO = [
+  { nome: "Bellagio srl", attiva: true },
+  { nome: "Pasticciando srl", attiva: true },
+  { nome: "Bellagio due srl", attiva: true },
+  { nome: "Bellagio tre srl", attiva: false },
+  { nome: "Bellagio quattro srl", attiva: false },
+];
+
+function SocietaPremio() {
+  return (
+    <ul className="mt-4 flex flex-wrap gap-1.5" data-testid="premio-societa">
+      {SOCIETA_PREMIO.map((s) => (
+        <li
+          key={s.nome}
+          className={`rounded-full border px-2.5 py-0.5 text-xs ${s.attiva ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-dashed border-slate-300 text-slate-500"}`}
+          data-testid={`premio-societa-${s.nome.toLowerCase().replace(/\s+/g, "-")}`}
+        >
+          {s.nome}{s.attiva ? "" : " · in arrivo"}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 const STAFF = ["admin", "collaboratore", "collaboratore_limitato", "consultazione"];
 
 export const CHIAVE_PROCEDURA = "procedura-scelta";
@@ -107,6 +131,7 @@ export default function Procedure() {
             <span className="grid size-11 place-items-center rounded-lg bg-emerald-700 text-white"><Award className="size-5" /></span>
             <h2 className="mt-4 font-heading text-lg font-semibold">Premio di produttività · Gruppo Valiani</h2>
             <p className="mt-1 text-sm text-muted-foreground">Gestione del premio di produttività del personale del gruppo.</p>
+            <SocietaPremio />
             <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-emerald-700">Apri <ExternalLink className="size-4" /></span>
           </a>
         ) : (
@@ -114,6 +139,7 @@ export default function Procedure() {
             <span className="grid size-11 place-items-center rounded-lg bg-slate-200 text-slate-500"><Award className="size-5" /></span>
             <h2 className="mt-4 font-heading text-lg font-semibold text-slate-700">Premio di produttività · Gruppo Valiani</h2>
             <p className="mt-1 text-sm text-muted-foreground">Procedura in preparazione: comparirà qui appena l'applicazione sarà pubblicata.</p>
+            <SocietaPremio />
             <span className="mt-4 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">In preparazione</span>
           </div>
         )}

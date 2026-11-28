@@ -1,5 +1,5 @@
-import { useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarRange, Download, FilePlus2, RotateCcw, Timer } from "lucide-react";
@@ -61,7 +61,18 @@ function Kpi({
 }
 
 export default function Dashboard() {
-  const [f, setF] = useState<Filters>(EMPTY);
+  // filtri iniziali dall'indirizzo (es. clic sulle anteprime della pagina Procedure)
+  const [params] = useSearchParams();
+  const soloRischio = params.get("vista") === "rischio";
+  const [f, setF] = useState<Filters>(() => ({
+    ...EMPTY,
+    stato: params.get("stato") ?? ALL,
+    dal: params.get("dal") ?? "",
+    al: params.get("al") ?? "",
+  }));
+  const pannelloRef = useRef<HTMLDivElement>(null);
+  const tabellaRef = useRef<HTMLDivElement>(null);
+  const daAnteprima = params.has("dal") || soloRischio;
   const qs = toQuery(f);
   const [exporting, setExporting] = useState(false);
 
@@ -76,6 +87,10 @@ export default function Dashboard() {
   const totaleFiltrato = useMemo(() => rows.reduce((s, x) => s + (x.stato === "Pagata" ? 0 : x.importo_rata), 0), [rows]);
   const set = (k: keyof Filters) => (v: string) => setF((prev) => ({ ...prev, [k]: v }));
   const hasFilters = qs.length > 0;
+  const pronto = soloRischio ? decadenze.isSuccess : scadenze.isSuccess;
+  useEffect(() => {
+    if (daAnteprima && pronto) (soloRischio ? pannelloRef : tabellaRef).current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }, [daAnteprima, pronto, soloRischio]);
 
   const exportExcel = async () => {
     setExporting(true);
@@ -139,9 +154,13 @@ export default function Dashboard() {
         />
       </div>
 
-      <DecadenzaPanel items={decadenze.isError ? [] : decadenze.data ?? []} />
+      <div ref={pannelloRef} className="scroll-mt-6">
+        <DecadenzaPanel
+          items={(decadenze.isError ? [] : decadenze.data ?? []).filter((d) => !soloRischio || d.livello === "attenzione")}
+        />
+      </div>
 
-      <div className="mb-4 rounded-lg border bg-card p-4 shadow-xs" data-testid="filters-bar">
+      <div ref={tabellaRef} className="mb-4 scroll-mt-6 rounded-lg border bg-card p-4 shadow-xs" data-testid="filters-bar">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">
           <FieldSelect
             testid="filter-cliente"

@@ -5,6 +5,13 @@ import { apiBlobUrl, apiGet } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
 import type { DecadenzaItem, LogoInfo, Me, Riepilogo } from "@/lib/types";
 
+/** data ISO + 7 giorni (stessa finestra del riepilogo lato server) */
+const piu7 = (iso: string) => {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + 7);
+  return d.toISOString().slice(0, 10);
+};
+
 const STAFF = ["admin", "collaboratore", "collaboratore_limitato", "consultazione"];
 
 export const CHIAVE_PROCEDURA = "procedura-scelta";
@@ -24,9 +31,9 @@ export default function Procedure() {
   const decadenze = useQuery({ queryKey: ["decadenza"], queryFn: () => apiGet<DecadenzaItem[]>("/decadenza"), enabled: staff });
   // a rischio = pratiche non ancora decadute (le decadute sono già perse)
   const rischio = (decadenze.data ?? []).filter((d) => d.livello === "attenzione").length;
-  const entra = () => {
+  const entra = (filtro = "") => {
     sessionStorage.setItem(CHIAVE_PROCEDURA, "scadenziario");
-    navigate("/", { state: { scelto: Date.now() } });
+    navigate(`/${filtro}`, { state: { scelto: Date.now() } });
   };
   return (
     <div className="mx-auto max-w-4xl py-6" data-testid="procedure-page">
@@ -37,18 +44,21 @@ export default function Procedure() {
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Scegli la procedura</h1>
       <p className="mt-2 text-sm text-muted-foreground">Ogni procedura ha i propri dati. Puoi tornare qui in qualsiasi momento dalla voce "Procedure" del menu.</p>
       <div className="mt-8 grid gap-5 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={entra}
-          className="group rounded-xl border bg-card p-6 text-left shadow-xs transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-md"
-          data-testid="procedura-scadenziario"
-        >
-          <span className="grid size-11 place-items-center rounded-lg bg-[#0F2942] text-white"><CalendarClock className="size-5" /></span>
-          <h2 className="mt-4 font-heading text-lg font-semibold">Scadenziario rate fiscali</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Clienti, avvisi bonari, cartelle, rottamazioni, piani rateali, pagamenti e decadenze.</p>
+        <div className="rounded-xl border bg-card p-6 text-left shadow-xs transition-shadow duration-200 hover:shadow-md" data-testid="procedura-scadenziario-tessera">
+          <button type="button" onClick={() => entra()} className="block w-full text-left" data-testid="procedura-scadenziario-titolo">
+            <span className="grid size-11 place-items-center rounded-lg bg-[#0F2942] text-white"><CalendarClock className="size-5" /></span>
+            <h2 className="mt-4 font-heading text-lg font-semibold">Scadenziario rate fiscali</h2>
+            <p className="mt-1 text-sm text-muted-foreground">Clienti, avvisi bonari, cartelle, rottamazioni, piani rateali, pagamenti e decadenze.</p>
+          </button>
           {staff ? (
             <div className="mt-4 grid grid-cols-2 gap-3" data-testid="procedura-scadenziario-anteprima">
-              <div className="rounded-lg bg-sky-50 p-3">
+              <button
+                type="button"
+                onClick={() => riepilogo.data && entra(`?stato=${encodeURIComponent("Da pagare")}&dal=${riepilogo.data.oggi}&al=${piu7(riepilogo.data.oggi)}`)}
+                className="rounded-lg bg-sky-50 p-3 text-left ring-sky-300 transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:ring-2"
+                title="Apri lo scadenziario con le rate dei prossimi 7 giorni"
+                data-testid="anteprima-settimana-link"
+              >
                 <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-800">Prossimi 7 giorni</p>
                 <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900" data-testid="anteprima-rate-settimana">
                   {riepilogo.data ? `${riepilogo.data.rate_7_giorni} ${riepilogo.data.rate_7_giorni === 1 ? "rata" : "rate"}` : "…"}
@@ -56,8 +66,14 @@ export default function Procedure() {
                 <p className="text-xs tabular-nums text-muted-foreground" data-testid="anteprima-importo-settimana">
                   {riepilogo.data ? formatEuro(riepilogo.data.totale_7_giorni) : ""}
                 </p>
-              </div>
-              <div className={`rounded-lg p-3 ${rischio > 0 ? "bg-rose-50" : "bg-emerald-50"}`}>
+              </button>
+              <button
+                type="button"
+                onClick={() => entra("?vista=rischio")}
+                className={`rounded-lg p-3 text-left transition-[box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:ring-2 ${rischio > 0 ? "bg-rose-50 ring-rose-300" : "bg-emerald-50 ring-emerald-300"}`}
+                title="Apri lo scadenziario sulle pratiche a rischio decadenza"
+                data-testid="anteprima-rischio-link"
+              >
                 <p className={`text-[11px] font-semibold uppercase tracking-wide ${rischio > 0 ? "text-rose-800" : "text-emerald-800"}`}>A rischio decadenza</p>
                 <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900" data-testid="anteprima-pratiche-rischio">
                   {decadenze.data ? `${rischio} ${rischio === 1 ? "pratica" : "pratiche"}` : "…"}
@@ -65,11 +81,13 @@ export default function Procedure() {
                 <p className="text-xs tabular-nums text-muted-foreground" data-testid="anteprima-rate-ritardo">
                   {riepilogo.data ? `${riepilogo.data.rate_in_ritardo} rate in ritardo` : ""}
                 </p>
-              </div>
+              </button>
             </div>
           ) : null}
-          <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-sky-700">Entra <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" /></span>
-        </button>
+          <button type="button" onClick={() => entra()} className="group mt-4 inline-flex items-center gap-1 text-sm font-medium text-sky-700" data-testid="procedura-scadenziario">
+            Entra <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+          </button>
+        </div>
         {link ? (
           <a
             href={link}

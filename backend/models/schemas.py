@@ -346,6 +346,11 @@ class Me(BaseModel):
     link_premio: Optional[str] = None  # indirizzo dell'app separata (PREMIO_URL), None = in preparazione
 
 
+class SocietaPremio(BaseModel):
+    nome: str
+    attiva: bool  # False = in arrivo
+
+
 class StudioIn(BaseModel):
     nome: str = Field(min_length=2, max_length=120)
 

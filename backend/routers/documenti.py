@@ -67,8 +67,11 @@ async def importa_documento(file: UploadFile = File(...), member: dict = Depends
 
 
 @router.get("/documenti/importa/{job_id}", response_model=ImportJob)
-async def stato_import(job_id: str, _: dict = Depends(require_staff)):
+async def stato_import(job_id: str, member: dict = Depends(require_staff)):
     j = await db.import_jobs.find_one({"id": job_id}, {"_id": 0, "data": 0})
+    # il collaboratore limitato vede solo gli esiti dei documenti caricati da lui
+    if j and member.get("role") == "collaboratore_limitato" and (j.get("creato_da") or "").lower() != (member.get("email") or "").lower():
+        j = None
     if not j:
         raise HTTPException(status_code=404, detail="Importazione non trovata")
     if j["stato"] == "in_corso" and job_id not in _RUNNING:

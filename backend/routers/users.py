@@ -12,7 +12,7 @@ from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, requir
 from lib.db import STUDIO_FONDATORE, imposta_studio, nome_studio, raw_db
 from lib.email import EmailPaused, send_email
 from lib.google import ConnectorError, gmail_attivo, gmail_send
-from models.schemas import Invito, InvitoIn, Me, ProcedureIn, RoleIn, StudioInfo, UtenteOut, UtentiOut
+from models.schemas import Invito, InvitoIn, Me, ProcedureIn, RoleIn, SocietaPremio, StudioInfo, UtenteOut, UtentiOut
 
 router = APIRouter()
 
@@ -42,6 +42,17 @@ def _vede_premio(m: dict) -> bool:
 
 
 PREMIO_DATI = Path(__file__).resolve().parent.parent / "premio_dati"
+
+SOCIETA_PREMIO = [("Bellagio srl", True), ("Pasticciando srl", True), ("Bellagio due srl", True),
+                  ("Bellagio tre srl", False), ("Bellagio quattro srl", False)]
+
+
+@router.get("/premio/societa", response_model=list[SocietaPremio])
+async def premio_societa(member: dict = Depends(current_member)):
+    """Società del Gruppo Valiani gestite dal premio: riservate a chi è abilitato al premio."""
+    if not _vede_premio(member):
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    return [SocietaPremio(nome=n, attiva=a) for n, a in SOCIETA_PREMIO]
 
 
 @router.get("/premio/file", response_model=list[str])

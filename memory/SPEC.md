@@ -204,3 +204,9 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Visibilità: solo studio fondatore; admin sempre; altri utenti se users.premio=true, impostato dall'admin in Collaboratori (colonna "Premio produttività", PATCH /api/users/{id}/procedure). Me.premio, Me.link_premio.
 - Il controllo vero degli accessi al premio starà nell'app separata; qui la tessera è solo un collegamento.
 - Reparti premio Bellagio due (indicati dall'azienda): Laboratorio = Gori, Barricati, Capecchi, Hartan; tutti gli altri = punto vendita (PV). Vendite lab = fatture infragruppo (conti 58/05/504-507) + corrispettivi senza glutine (incassi di cassa, netto IVA 10%); vendite PV = corrispettivi − senza glutine + merci c/vendite. Costo lab = materie prime 66/05; costo PV = merci c/acquisti 66/25; 66/20 e 66/30 comuni. Logica in add_premio.py (LAB, GF, MARG).
+
+## Sicurezza (aggiornamento)
+- Sessione Clerk: verificati firma, scadenza, issuer (istanza dalla publishable key o relay /api/__clerk su un dominio dell app) e azp (domini in CORS_ORIGINS / host della richiesta).
+- Cookie __session accettato solo per GET/HEAD/OPTIONS; modifiche e upload richiedono Authorization Bearer.
+- GET /api/documenti/importa/{job_id}: il collaboratore limitato vede solo i job con creato_da = sua email.
+- GET /api/premio/societa: elenco società Valiani solo per chi vede il premio (403 altrimenti); non più nel bundle frontend.

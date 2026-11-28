@@ -292,6 +292,11 @@ export interface Me {
   link_premio: string | null;
 }
 
+export interface SocietaPremio {
+  nome: string;
+  attiva: boolean;
+}
+
 export interface ProcedureIn {
   premio: boolean;
 }

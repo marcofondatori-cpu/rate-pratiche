@@ -4,7 +4,7 @@ import { ArrowRight, Award, CalendarClock, Download, ExternalLink } from "lucide
 import { toast } from "sonner";
 import { apiBlobUrl, apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
-import type { DecadenzaItem, LogoInfo, Me, Riepilogo } from "@/lib/types";
+import type { DecadenzaItem, LogoInfo, Me, Riepilogo, SocietaPremio as SocietaPremioT } from "@/lib/types";
 
 /** data ISO + 7 giorni (stessa finestra del riepilogo lato server) */
 const piu7 = (iso: string) => {
@@ -12,14 +12,6 @@ const piu7 = (iso: string) => {
   d.setUTCDate(d.getUTCDate() + 7);
   return d.toISOString().slice(0, 10);
 };
-
-const SOCIETA_PREMIO = [
-  { nome: "Bellagio srl", attiva: true },
-  { nome: "Pasticciando srl", attiva: true },
-  { nome: "Bellagio due srl", attiva: true },
-  { nome: "Bellagio tre srl", attiva: false },
-  { nome: "Bellagio quattro srl", attiva: false },
-];
 
 const MODELLI_PREMIO = [
   { file: "modello_dipendenti.xlsx", nome: "Dipendenti" },
@@ -81,10 +73,13 @@ function ElaborazioniPremio() {
   );
 }
 
+/** Elenco società riservato: arriva dal server solo a chi è abilitato al premio. */
 function SocietaPremio() {
+  const societa = useQuery({ queryKey: ["premio-societa"], queryFn: () => apiGet<SocietaPremioT[]>("/premio/societa"), retry: false });
+  if (!societa.data?.length) return null;
   return (
     <ul className="mt-4 flex flex-wrap gap-1.5" data-testid="premio-societa">
-      {SOCIETA_PREMIO.map((s) => (
+      {societa.data.map((s) => (
         <li
           key={s.nome}
           className={`rounded-full border px-2.5 py-0.5 text-xs ${s.attiva ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-dashed border-slate-300 text-slate-500"}`}

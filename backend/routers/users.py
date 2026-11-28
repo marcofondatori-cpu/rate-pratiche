@@ -1,3 +1,4 @@
+import os
 import re
 from datetime import datetime, timezone
 from html import escape
@@ -6,10 +7,10 @@ from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
-from lib.db import imposta_studio, nome_studio, raw_db
+from lib.db import STUDIO_FONDATORE, imposta_studio, nome_studio, raw_db
 from lib.email import EmailPaused, send_email
 from lib.google import ConnectorError, gmail_attivo, gmail_send
-from models.schemas import Invito, InvitoIn, Me, RoleIn, StudioInfo, UtenteOut, UtentiOut
+from models.schemas import Invito, InvitoIn, Me, ProcedureIn, RoleIn, StudioInfo, UtenteOut, UtentiOut
 
 router = APIRouter()
 
@@ -25,8 +26,17 @@ async def me(member: dict = Depends(current_member)):
         r = await raw_db.referenti.find_one({"studio_id": studio["id"], "email": {"$regex": f"^{re.escape(member['email'])}$", "$options": "i"}},
                                             {"_id": 0, "nome": 1})
         ref = (r or {}).get("nome")
+    premio = _vede_premio(member)
     return Me(user_id=member["user_id"], email=member.get("email"), name=member.get("name"), role=member.get("role"),
-              referente=ref, studio=StudioInfo(**studio) if studio else None, platform_admin=bool(member.get("platform_admin")))
+              referente=ref, studio=StudioInfo(**studio) if studio else None, platform_admin=bool(member.get("platform_admin")),
+              premio=premio, link_premio=(os.environ.get("PREMIO_URL") or None) if premio else None)
+
+
+def _vede_premio(m: dict) -> bool:
+    """Procedura del Gruppo Valiani: solo nello studio fondatore, per l'admin e per chi l'admin ha abilitato."""
+    if (m.get("studio") or {}).get("id") != STUDIO_FONDATORE or m.get("role") not in ("admin", "collaboratore", "collaboratore_limitato", "consultazione"):
+        return False
+    return m.get("role") == "admin" or bool(m.get("premio"))
 
 
 def _mine(admin: dict) -> dict:
@@ -39,7 +49,7 @@ async def list_users(admin: dict = Depends(require_role("admin"))):
     return UtentiOut(
         roles=[r for r in ROLES if RANK[r] <= RANK[admin["role"]]],
         users=[UtenteOut(user_id=p["user_id"], email=p.get("email"), name=p.get("name"),
-                         role=effective_role(p.get("role"))) for p in people],
+                         role=effective_role(p.get("role")), premio=bool(p.get("premio"))) for p in people],
     )
 
 
@@ -55,6 +65,17 @@ async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_rol
         raise HTTPException(status_code=409, detail="Deve restare almeno un amministratore")
     await raw_db.users.update_one({"user_id": user_id, "studio_id": admin["studio_id"]}, {"$set": {"role": body.role}})
     return UtenteOut(user_id=user_id, email=target.get("email"), name=target.get("name"), role=body.role)
+
+
+@router.patch("/users/{user_id}/procedure", response_model=UtenteOut)
+async def set_procedure(user_id: str, body: ProcedureIn, admin: dict = Depends(require_role("admin"))):
+    if admin["studio_id"] != STUDIO_FONDATORE:
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    target = await raw_db.users.find_one_and_update({"user_id": user_id, **_mine(admin)}, {"$set": {"premio": body.premio}},
+                                                   projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Utente non trovato")
+    return UtenteOut(user_id=user_id, email=target.get("email"), name=target.get("name"), role=effective_role(target.get("role")), premio=body.premio)
 
 
 # ---------- Inviti ----------

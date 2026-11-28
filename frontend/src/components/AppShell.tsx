@@ -1,10 +1,11 @@
 import { useEffect, useRef } from "react";
-import { Navigate, NavLink, Outlet } from "react-router-dom";
+import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
+import { Building2, LayoutGrid, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
 import { AbbonamentoStudio, NuovoStudio } from "@/components/StudioAccesso";
 import { formatData } from "@/lib/format";
+import Procedure, { CHIAVE_PROCEDURA } from "@/pages/Procedure";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
@@ -66,6 +67,7 @@ function AuthedShell() {
   }, [userId]);
 
   const me = useQuery({ queryKey: ["me", userId], queryFn: () => apiGet<Me>("/me") });
+  const loc = useLocation();
   if (me.isLoading)
     return (
       <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground" data-testid="shell-caricamento">
@@ -79,6 +81,7 @@ function AuthedShell() {
   const sola = me.data?.role === "consultazione";
   const base = sola ? NAV.filter((n) => !n.to.startsWith("/pratiche")) : NAV;
   const nav = [
+    ...(me.data?.premio ? [{ to: "/procedure", label: "Procedure", icon: LayoutGrid, testid: "nav-procedure", end: false }] : []),
     ...base,
     ...(isAdmin
       ? [
@@ -166,7 +169,8 @@ function AuthedShell() {
             <Eye className="size-4" /> Accesso in sola consultazione: puoi vedere clienti, pratiche e PDF ma non modificare i dati.
           </p>
         )}
-        <Outlet context={{ isAdmin }} />
+        {/* Chi ha accesso a più procedure sceglie dopo l'accesso (una volta per sessione del browser). */}
+        {me.data?.premio && !sessionStorage.getItem(CHIAVE_PROCEDURA) && loc.pathname === "/" ? <Procedure /> : <Outlet context={{ isAdmin }} />}
       </main>
     </div>
   );

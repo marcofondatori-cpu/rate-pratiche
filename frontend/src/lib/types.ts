@@ -288,6 +288,12 @@ export interface Me {
   referente: string | null;
   studio: StudioInfo | null;
   platform_admin: boolean;
+  premio: boolean;
+  link_premio: string | null;
+}
+
+export interface ProcedureIn {
+  premio: boolean;
 }
 
 export interface StudioIn {

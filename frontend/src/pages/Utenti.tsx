@@ -7,7 +7,8 @@ import LogoStudio from "@/components/LogoStudio";
 import InvitaCollaboratore from "@/components/InvitaCollaboratore";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
-import type { Utente, UtentiOut } from "@/lib/types";
+import type { Me, ProcedureIn, Utente, UtentiOut } from "@/lib/types";
+import { Checkbox } from "@/components/ui/checkbox";
 import { ROLE_HINTS, ROLE_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,16 @@ const TONE: Record<string, string> = {
 
 export default function Utenti() {
   const q = useQuery({ queryKey: ["users"], queryFn: () => apiGet<UtentiOut>("/users") });
+  const me = useQuery({ queryKey: ["me-utenti"], queryFn: () => apiGet<Me>("/me") });
+  const fondatore = me.data?.studio?.gratuito === true;
+  const setPremio = useMutation({
+    mutationFn: ({ id, premio }: { id: string; premio: boolean }) => apiPatch<Utente>(`/users/${id}/procedure`, { premio } satisfies ProcedureIn),
+    onSuccess: (u) => {
+      toast.success(`${u.email ?? "Utente"}: premio di produttività ${u.premio ? "abilitato" : "disabilitato"}`);
+      queryClient.invalidateQueries({ queryKey: ["users"] });
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
   const setRole = useMutation({
     mutationFn: ({ id, role }: { id: string; role: string }) => apiPatch<Utente>(`/users/${id}/role`, { role }),
     onSuccess: (u) => {
@@ -43,7 +54,7 @@ export default function Utenti() {
         <Table>
           <TableHeader>
             <TableRow className="bg-slate-50 hover:bg-slate-50">
-              {["Email", "Nome", "Ruolo attuale", "Cambia ruolo"].map((h) => (
+              {["Email", "Nome", "Ruolo attuale", "Cambia ruolo", ...(fondatore ? ["Premio produttività"] : [])].map((h) => (
                 <TableHead key={h} className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{h}</TableHead>
               ))}
             </TableRow>
@@ -74,6 +85,23 @@ export default function Utenti() {
                     options={data.roles.map((r) => ({ value: r, label: ROLE_LABELS[r] ?? r }))}
                   />
                 </TableCell>
+                {fondatore && (
+                  <TableCell>
+                    {u.role === "admin" ? (
+                      <span className="text-xs text-muted-foreground">sempre</span>
+                    ) : (
+                      <label className="flex cursor-pointer items-center gap-2 text-sm">
+                        <Checkbox
+                          checked={u.premio}
+                          disabled={u.role === "in_attesa" || setPremio.isPending}
+                          onCheckedChange={(v) => setPremio.mutate({ id: u.user_id, premio: v === true })}
+                          data-testid={`utente-premio-${u.user_id}`}
+                        />
+                        Accesso
+                      </label>
+                    )}
+                  </TableCell>
+                )}
               </TableRow>
             ))}
           </TableBody>

@@ -342,6 +342,8 @@ class Me(BaseModel):
     referente: Optional[str] = None  # nome del referente con la stessa email (clienti seguiti)
     studio: Optional[StudioInfo] = None
     platform_admin: bool = False
+    premio: bool = False  # vede la procedura "Premio di produttività" (solo studio fondatore)
+    link_premio: Optional[str] = None  # indirizzo dell'app separata (PREMIO_URL), None = in preparazione
 
 
 class StudioIn(BaseModel):
@@ -444,6 +446,10 @@ class UtentiOut(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
+
+
+class ProcedureIn(BaseModel):
+    premio: bool
 
 
 class PrimaScadenzaOut(BaseModel):

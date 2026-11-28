@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from html import escape
 
 from lib.dates import today_iso
+from lib.avvisi import notifica_titolare
 from lib.email import send_email
 from fastapi import APIRouter, Depends, HTTPException, Request
 from starlette.concurrency import run_in_threadpool
@@ -35,7 +36,8 @@ async def crea_studio(body: StudioIn, request: Request, member: dict = Depends(c
         raise HTTPException(status_code=409, detail="Il tuo utente appartiene già a uno studio")
     fino = (date.fromisoformat(today_iso()) + timedelta(days=GIORNI_PROVA)).isoformat()
     studio = {"id": str(uuid.uuid4()), "nome": body.nome.strip(), "stato": "attivo", "gratuito": False, "in_prova": True,
-              "prova_fino": fino, "titolare_user_id": member["user_id"], "created_at": datetime.now(timezone.utc)}
+              "prova_fino": fino, "titolare_user_id": member["user_id"], "created_at": datetime.now(timezone.utc),
+              "app_url": origin_url(request)}
     await raw_db.studi.insert_one(dict(studio))
     await raw_db.users.update_one({"user_id": member["user_id"], "studio_id": None}, {"$set": {"studio_id": studio["id"], "role": "admin"}})
     if member.get("email"):
@@ -45,6 +47,7 @@ async def crea_studio(body: StudioIn, request: Request, member: dict = Depends(c
             await raw_db.studi.update_one({"id": studio["id"]}, {"$set": {"benvenuto_inviato_at": datetime.now(timezone.utc)}})
         except Exception:  # l'email non blocca l'attivazione dello studio
             logger.exception("benvenuto studio %s non inviato", studio["id"])
+    await notifica_titolare("registrato", studio, f"Admin: {member.get('email') or '—'} · prova fino al {fino[8:10]}/{fino[5:7]}/{fino[:4]}")
     return StudioInfo(**studio)
 
 
@@ -126,8 +129,11 @@ async def _attiva(session_id: str, subscription_id) -> None:
                   "updated_at": datetime.now(timezone.utc)}})
     rec = rec or await raw_db.payment_transactions.find_one({"session_id": session_id})
     if rec and rec.get("studio_id"):
-        await raw_db.studi.update_one({"id": rec["studio_id"], "gratuito": {"$ne": True}},
-                                      {"$set": {"stato": "attivo", "in_prova": False, "stripe_subscription_id": subscription_id, "abbonamento_stato": "active"}})
+        prima = await raw_db.studi.find_one_and_update(
+            {"id": rec["studio_id"], "gratuito": {"$ne": True}},
+            {"$set": {"stato": "attivo", "in_prova": False, "stripe_subscription_id": subscription_id, "abbonamento_stato": "active"}})
+        if prima and prima.get("stripe_subscription_id") != subscription_id:  # solo alla prima attivazione
+            await notifica_titolare("abbonato", prima, f"Abbonamento {subscription_id or ''}")
 
 
 @router.get("/abbonamento/stato/{session_id}", response_model=StatoPagamento)
@@ -181,8 +187,15 @@ async def stripe_webhook(request: Request):
                                                                "payment_status": "expired" if t.endswith("expired") else "failed"}})
     elif t in ("customer.subscription.updated", "customer.subscription.deleted"):
         stato = "canceled" if t.endswith("deleted") else obj.get("status")
-        await raw_db.studi.update_one({"stripe_subscription_id": obj["id"], "gratuito": {"$ne": True}},
-                                      {"$set": {"abbonamento_stato": stato, "in_prova": False, "stato": "attivo" if stato in STATI_ATTIVI else "sospeso"}})
+        prima = await raw_db.studi.find_one_and_update(
+            {"stripe_subscription_id": obj["id"], "gratuito": {"$ne": True}},
+            {"$set": {"abbonamento_stato": stato, "in_prova": False, "stato": "attivo" if stato in STATI_ATTIVI else "sospeso"}})
+        disdetta = bool(obj.get("cancel_at_period_end")) and t.endswith("updated")
+        if prima and stato not in STATI_ATTIVI and prima.get("abbonamento_stato") != stato:
+            await notifica_titolare("disdetto" if stato == "canceled" else "sospeso", prima, f"Stato Stripe: {stato}")
+        elif prima and disdetta and not prima.get("disdetta_richiesta"):
+            await raw_db.studi.update_one({"id": prima["id"]}, {"$set": {"disdetta_richiesta": True}})
+            await notifica_titolare("disdetto", prima, "Disdetta richiesta: resta attivo fino alla fine del periodo pagato")
     return {"status": "ok"}
 
 

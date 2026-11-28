@@ -181,3 +181,6 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Pagina pubblica /presentazione (chi non è collegato viene portato qui): funzioni, prezzo, Registrati/Accedi.
 - Tipo di atto "Rottamazione quinquies" (L. 199/2025): ADER, fino a 54 rate bimestrali dal 31/07/2026, 3% dal 01/08/2026, rata minima 100 €, decadenza con tolleranza solo su prima e ultima rata; l'estrazione AI riconosce la "Comunicazione delle somme dovute" con il prospetto ufficiale delle rate. "Rottamazione" resta per ter/quater. Nella sintesi entrambe finiscono in "Rottamazioni".
 - CORS_ORIGINS include https://studioatenaconsulting.it (dominio di produzione).
+- lib/avvisi.py: avvisi_fine_prova(oggi) nel giro giornaliero delle 08:00 (routers/promemoria._run_daily): email agli admin degli studi in prova che scade entro 3 giorni, una sola volta (studi.avviso_fine_prova_at), con pulsante verso {app_url dello studio}/abbonamento. notifica_titolare(evento) → email ad ADMIN_EMAIL quando uno studio si registra, si abbona (prima attivazione), disdice o viene sospeso (webhook Stripe).
+- Finestra "Registra rate ADER pagate": filtro "Solo rottamazione quinquies" quando ci sono rate quinquies scadute.
+- Presentazione: sezione "Domande frequenti" (prova, fine prova, addebito, riservatezza dati, ruoli, disdetta, atti importabili).

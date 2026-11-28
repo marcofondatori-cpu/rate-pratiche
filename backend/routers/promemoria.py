@@ -13,6 +13,7 @@ from pymongo.errors import DuplicateKeyError
 
 from lib.auth import require_role, require_staff, require_studio_completo
 from lib.dates import today_iso
+from lib.avvisi import avvisi_fine_prova
 from lib.db import db, imposta_studio, raw_db
 from lib.promemoria import esegui_promemoria
 from lib.google import CAL_NOME, SHEET_TITOLO, calendar_attivo, sheets_attivo, sincronizza_calendario, sincronizza_sheets
@@ -72,6 +73,10 @@ class _Envelope(BaseModel):
 
 
 async def _run_daily(day: str) -> None:
+    try:
+        await avvisi_fine_prova(day)  # studi in prova che scadono tra 3 giorni
+    except Exception:
+        logger.exception("avvisi fine prova %s falliti", day)
     try:
         async for st in raw_db.studi.find({"stato": "attivo"}, {"_id": 0}):  # ogni studio con i suoi dati
             imposta_studio(st["id"], st["nome"])

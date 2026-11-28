@@ -56,8 +56,13 @@ function FileRicevuta({ r, file, onChange }: { r: ScadenzaRow; file: File | null
   );
 }
 
-function Form({ rate, mostraCliente, onClose }: { rate: ScadenzaRow[]; mostraCliente: boolean; onClose: () => void }) {
-  const [righe, setRighe] = useState<Record<string, Riga>>(() => Object.fromEntries(rate.map((r) => [r.id, { sel: true, data: r.data_scadenza_effettiva, file: null }])));
+const SOLO_QUINQUIES = "Rottamazione quinquies";
+
+function Form({ rate: tutteRate, mostraCliente, onClose }: { rate: ScadenzaRow[]; mostraCliente: boolean; onClose: () => void }) {
+  const haQuinquies = tutteRate.some((r) => r.tipo_atto === SOLO_QUINQUIES);
+  const [soloQ, setSoloQ] = useState(false);
+  const rate = soloQ ? tutteRate.filter((r) => r.tipo_atto === SOLO_QUINQUIES) : tutteRate;
+  const [righe, setRighe] = useState<Record<string, Riga>>(() => Object.fromEntries(tutteRate.map((r) => [r.id, { sel: true, data: r.data_scadenza_effettiva, file: null }])));
   const [nota, setNota] = useState("");
   const scelte = rate.filter((r) => righe[r.id]?.sel);
   const totale = scelte.reduce((s, r) => s + r.importo_rata, 0);
@@ -107,9 +112,15 @@ function Form({ rate, mostraCliente, onClose }: { rate: ScadenzaRow[]; mostraCli
         save.mutate();
       }}
     >
-      <div className="flex gap-2">
-        <Button type="button" size="xs" variant="outline" onClick={() => tutte(true)} data-testid="ader-sel-tutte">Tutte</Button>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="button" size="xs" variant="outline" onClick={() => tutte(true)} data-testid="ader-sel-tutte">Seleziona tutte</Button>
         <Button type="button" size="xs" variant="outline" onClick={() => tutte(false)} data-testid="ader-sel-nessuna">Nessuna</Button>
+        {haQuinquies && (
+          <div className="ml-auto flex gap-1 rounded-md border bg-white p-0.5 text-xs">
+            <button type="button" onClick={() => setSoloQ(false)} className={`rounded px-2.5 py-1 transition-colors duration-150 ${!soloQ ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`} data-testid="ader-filtro-tutte">Tutte le ADER</button>
+            <button type="button" onClick={() => setSoloQ(true)} className={`rounded px-2.5 py-1 transition-colors duration-150 ${soloQ ? "bg-slate-900 text-white" : "text-slate-600 hover:bg-slate-100"}`} data-testid="ader-filtro-quinquies">Solo rottamazione quinquies</button>
+          </div>
+        )}
       </div>
       <div className="max-h-[50vh] overflow-y-auto rounded-md border" data-testid="ader-lista">
         {pratiche.map((p) => {

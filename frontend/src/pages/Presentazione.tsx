@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, BellRing, CalendarCheck2, Check, FileScan, FileText, Landmark, Lock, ShieldAlert, Users } from "lucide-react";
+import { ArrowRight, BellRing, ChevronDown, CalendarCheck2, Check, FileScan, FileText, Landmark, Lock, ShieldAlert, Users } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { GIORNI_PROVA, PREZZO_MENSILE, STUDIO_NAME } from "@/lib/studio";
 
@@ -10,6 +10,16 @@ const FUNZIONI = [
   { icon: BellRing, titolo: "Promemoria automatici", testo: "Ogni mattina ogni referente riceve le rate in scadenza dei suoi clienti; i clienti possono ricevere l'avviso 7 giorni prima." },
   { icon: FileText, titolo: "PDF pronti per i clienti", testo: "Piano completo, rate da pagare o situazione per tipo di atto, con il logo dello studio, da scaricare o inviare via email." },
   { icon: Users, titolo: "Il tuo team, con i permessi giusti", testo: "Inviti via email e quattro livelli: amministratore, collaboratore, collaboratore sui soli suoi clienti, sola consultazione." },
+];
+
+const FAQ = [
+  { d: "Come funziona la prova gratuita?", r: `Ti registri, scrivi il nome dello studio e lo usi subito per ${GIORNI_PROVA} giorni con tutte le funzioni, senza inserire la carta. Tre giorni prima della fine ti mandiamo un'email con il pulsante per abbonarti.` },
+  { d: "Cosa succede alla fine della prova se non mi abbono?", r: "Lo studio si blocca ma niente viene cancellato: clienti, pratiche, rate e documenti restano conservati e tornano disponibili appena attivi l'abbonamento." },
+  { d: "Se mi abbono durante la prova pago subito?", r: "No: inserisci la carta quando vuoi, ma il primo addebito parte solo alla fine dei giorni di prova." },
+  { d: "Chi può vedere i dati dei miei clienti?", r: "Solo tu e i collaboratori che inviti. Ogni studio ha uno spazio separato: nessun altro studio abbonato può vedere i tuoi clienti, le pratiche o i PDF." },
+  { d: "Posso decidere cosa fa ogni collaboratore?", r: "Sì: amministratore, collaboratore, collaboratore sui soli clienti che segue come referente, oppure sola consultazione. Ogni operazione resta nel registro attività con nome, data e ora." },
+  { d: "Come disdico l'abbonamento?", r: "Dalla pagina Abbonamento, in qualsiasi momento e senza penali: resti attivo fino alla fine del mese già pagato." },
+  { d: "Quali atti posso importare?", r: "Avvisi bonari, cartelle esattoriali, accoglimenti di rateizzazione ADER, rottamazioni (compresa la quinquies), piani INPS e accertamenti, in PDF o in foto. Controlli sempre i dati prima di salvarli." },
 ];
 
 const INCLUSO = ["Clienti, pratiche e rate illimitati", "Importazione AI degli atti", "Promemoria email e PDF con il tuo logo", "Collaboratori illimitati con ruoli", "Registro attività di ogni operazione", "Dati separati e riservati al tuo studio"];
@@ -115,6 +125,21 @@ export default function Presentazione() {
             </ul>
             <Link to="/sign-up" data-testid="presentazione-registrati-piano" className={buttonVariants({ size: "lg" }) + " mt-7 w-full"}>Registrati e inizia la prova</Link>
           </div>
+        </div>
+      </section>
+
+      <section className="mx-auto max-w-4xl px-5 py-20" data-testid="presentazione-faq">
+        <h2 className="font-heading text-3xl font-bold tracking-tight">Domande frequenti</h2>
+        <div className="mt-8 divide-y rounded-xl border bg-white">
+          {FAQ.map((f, i) => (
+            <details key={f.d} className="group px-5 py-4 [&_summary::-webkit-details-marker]:hidden" data-testid={`faq-${i}`}>
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium">
+                {f.d}
+                <ChevronDown className="size-4 shrink-0 text-slate-400 transition-transform duration-200 group-open:rotate-180" />
+              </summary>
+              <p className="mt-3 text-sm leading-relaxed text-slate-600">{f.r}</p>
+            </details>
+          ))}
         </div>
       </section>
 

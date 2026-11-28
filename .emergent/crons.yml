@@ -1,6 +1,6 @@
 crons:
   - name: promemoria-rate
-    description: "Ogni giorno alle 8:00 (Roma) invia a ogni referente le rate in scadenza nei 7 giorni e quelle in ritardo"
+    description: "Ogni giorno alle 8:00 (Roma): rate ai referenti, riepilogo admin, promemoria 7 giorni prima ai clienti che lo hanno attivo"
     cron: "0 8 * * *"
     timezone: "Europe/Rome"
     # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.

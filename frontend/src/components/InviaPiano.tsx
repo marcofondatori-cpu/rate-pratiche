@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import FieldSelect from "@/components/FieldSelect";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
 import { formatData } from "@/lib/format";
 import type { InvioAnteprimaOut, InvioPianoIn, InvioPianoOut, Pratica } from "@/lib/types";
 
@@ -22,6 +23,7 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
   const invia = useMutation({
     mutationFn: () => apiPost<InvioPianoOut>(`/clienti/${clienteId}/invia-piano`, { pratica_id: praticaId, solo_da_pagare: solo, messaggio } satisfies InvioPianoIn),
     onSuccess: (r) => {
+      queryClient.invalidateQueries({ queryKey: ["invii", clienteId] });
       toast.success(`Email inviata a ${r.inviato_a} · link valido fino al ${formatData(r.link_valido_fino)}`);
       onClose();
     },

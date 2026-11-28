@@ -2,6 +2,7 @@
 agli amministratori un riepilogo di tutto lo studio. Template solo lato server, dati sempre escapati."""
 
 import logging
+import os
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 
@@ -100,6 +101,54 @@ def _render(titolo: str, intro: str, rows: list[dict], con_referente: bool, deca
     )
 
 
+GIORNI_AVVISO_CLIENTE = 7
+
+
+async def promemoria_clienti(oggi: str) -> tuple[list[str], list[str]]:
+    """Avviso al cliente (solo clienti con promemoria_attivo) per le rate non pagate che scadono entro 7 giorni.
+    Ogni rata viene ricordata una sola volta (scadenze.promemoria_cliente_at)."""
+    entro = (date.fromisoformat(oggi) + timedelta(days=GIORNI_AVVISO_CLIENTE)).isoformat()
+    inviati, errori = [], []
+    async for c in db.clienti.find({"promemoria_attivo": True, "email": {"$nin": [None, ""]}}, {"_id": 0}):
+        pratiche = {p["id"]: p for p in await db.pratiche.find({"cliente_id": c["id"], "stato_pratica": "Attiva"}, {"_id": 0}).to_list(500)}
+        rate = await db.scadenze.find({"pratica_id": {"$in": list(pratiche)}, "stato": {"$ne": "Pagata"},
+                                       "data_scadenza_effettiva": {"$gt": oggi, "$lte": entro},
+                                       "promemoria_cliente_at": None}, {"_id": 0}).sort("data_scadenza_effettiva", 1).to_list(200)
+        if not rate:
+            continue
+        ref = await db.referenti.find_one({"nome": c.get("referente_studio")}, {"_id": 0}) if c.get("referente_studio") else None
+        righe = "".join(
+            f"<tr><td style='padding:6px 8px;border-bottom:1px solid #E2E8F0'>{escape(pratiche[r['pratica_id']]['tipo_atto'])} n. {escape(pratiche[r['pratica_id']]['numero_atto'])}</td>"
+            f"<td style='padding:6px 8px;border-bottom:1px solid #E2E8F0'>Rata {r['numero_rata']}/{pratiche[r['pratica_id']]['numero_rate']}</td>"
+            f"<td style='padding:6px 8px;border-bottom:1px solid #E2E8F0'><b>{_it(r['data_scadenza_effettiva'])}</b></td>"
+            f"<td style='padding:6px 8px;border-bottom:1px solid #E2E8F0;text-align:right'><b>{_eur(r['importo_rata'])}</b></td></tr>" for r in rate)
+        studio = os.environ.get("EMAIL_FROM_NAME", "lo studio")
+        html = (f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:{NAVY};font-size:14px">'
+                f"<p>Gentile {escape(c['ragione_sociale'])},</p><p>le ricordiamo le prossime rate in scadenza:</p>"
+                f'<table role="presentation" style="border-collapse:collapse;font-size:13px">{righe}</table>'
+                f"<p style='margin-top:16px'>Se ha già effettuato il pagamento non tenga conto di questo messaggio. Per chiarimenti può rispondere a questa email.</p>"
+                f"<p>Cordiali saluti<br>{escape(studio)}</p>"
+                f'<p style="font-size:12px;color:#64748B">Promemoria automatico inviato da {escape(studio)}. Non chiediamo mai password o dati di pagamento via email.</p>'
+                f"</td></tr></table>")
+        prima = _it(rate[0]["data_scadenza_effettiva"])
+        try:
+            await send_email(to=c["email"], subject=f"{studio} · Promemoria rata in scadenza il {prima}", html=html,
+                             reply_to=(ref or {}).get("email") or None)
+        except EmailPaused as e:
+            errori.append(f"{c['email']}: invio sospeso ({e})")
+            break  # stato di fatturazione: inutile continuare
+        except Exception as e:
+            errori.append(f"{c['email']}: {type(e).__name__}")
+            continue
+        now = datetime.now(timezone.utc)
+        await db.scadenze.update_many({"id": {"$in": [r["id"] for r in rate]}}, {"$set": {"promemoria_cliente_at": now}})
+        await db.invii_email.insert_one({"cliente_id": c["id"], "to": c["email"], "tipo": "promemoria", "inviato_da": "automatico",
+                                         "descrizione": f"Promemoria {len(rate)} rata/e in scadenza dal {prima}", "inviato_at": now,
+                                         "scadenze_ids": [r["id"] for r in rate]})
+        inviati.append(c["email"])
+    return inviati, errori
+
+
 async def esegui_promemoria(solo_a: str | None = None) -> dict:
     """Invia i promemoria. `solo_a`: email di un admin → invia solo a lui il riepilogo (prova manuale)."""
     oggi = today_iso()
@@ -126,6 +175,9 @@ async def esegui_promemoria(solo_a: str | None = None) -> dict:
             subject = f"Rate dello studio al {data_it}: {sum(r['ritardo'] for r in mine)} in ritardo, {sum(not r['ritardo'] for r in mine)} in scadenza"
             await _send(ref["email"], subject, _render(f"Buongiorno {ref['nome']}",
                         f"Ecco le rate dei tuoi clienti al {data_it}.", mine, False, mie_dec))
+        cli_inviati, cli_errori = await promemoria_clienti(oggi)
+        inviati += cli_inviati
+        errori += cli_errori
         con_email = {r["nome"] for r in referenti}
         saltati = sorted({r["referente"] or "(senza referente)" for r in rows} - con_email)
 

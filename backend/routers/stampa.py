@@ -270,7 +270,10 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
         raise HTTPException(status_code=503, detail="Invio email sospeso: crediti Emergent insufficienti o integrazione disattivata")
     except Exception:
         raise HTTPException(status_code=502, detail="Invio email non riuscito, riprova più tardi")
+    pr = await db.pratiche.find_one({"id": body.pratica_id}, P) if body.pratica_id else None
+    desc = ("Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
     await db.invii_email.insert_one({"cliente_id": cliente_id, "pratica_id": body.pratica_id, "to": to, "reply_to": reply,
+                                     "tipo": "piano", "descrizione": desc,
                                      "solo_da_pagare": body.solo_da_pagare, "inviato_da": member.get("email"),
                                      "inviato_at": datetime.now(timezone.utc)})
     return InvioPianoOut(inviato_a=to, risposte_a=reply, link_valido_fino=scade.date().isoformat())

@@ -12,6 +12,7 @@ import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import RegistraPagamenti from "@/components/RegistraPagamenti";
 import CartellePratica from "@/components/CartellePratica";
 import InviaPiano from "@/components/InviaPiano";
+import StoricoInvii, { PromemoriaCliente } from "@/components/StoricoInvii";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiDownload, apiGet, apiPatch, errorMessage } from "@/lib/api";
@@ -215,6 +216,7 @@ export default function ClienteDetail() {
             </div>
           )}
           {c?.note && <p className="mt-3 max-w-2xl text-sm">{c.note}</p>}
+          {c && <PromemoriaCliente c={c} />}
         </div>
         {c && (
           <div className="flex gap-2">
@@ -250,6 +252,7 @@ export default function ClienteDetail() {
         showCliente={false}
         emptyText="Nessuna rata per questo cliente."
       />
+      {c && <StoricoInvii clienteId={c.id} />}
       {c && <ClienteFormDialog open={editing} onOpenChange={setEditing} cliente={c} />}
     </div>
   );

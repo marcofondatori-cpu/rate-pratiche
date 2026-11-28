@@ -14,7 +14,7 @@ from lib.dates import today_iso
 from lib.db import db
 from lib.rate import genera_piano, prima_scadenza_avviso_bonario
 from models.schemas import (
-    CartelleIn, Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
+    CartelleIn, Cliente, ClienteDettaglio, ClienteIn, InvioLog, PromemoriaClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
     PraticaDettaglio, PraticaIn, PraticaStatoIn, PrimaScadenzaOut, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
 )
 
@@ -155,6 +155,24 @@ async def create_cliente(body: ClienteIn):
     cliente = Cliente(**{**body.model_dump(), "codice_fiscale_piva": _cf(body.codice_fiscale_piva)})
     await db.clienti.insert_one(cliente.model_dump())
     return cliente
+
+
+@router.patch("/clienti/{cliente_id}/promemoria", response_model=Cliente)
+async def set_promemoria_cliente(cliente_id: str, body: PromemoriaClienteIn):
+    doc = await db.clienti.find_one_and_update({"id": cliente_id}, {"$set": {"promemoria_attivo": body.attivo}},
+                                               projection=P, return_document=True)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    return Cliente(**doc)
+
+
+@router.get("/clienti/{cliente_id}/invii", response_model=list[InvioLog])
+async def storico_invii(cliente_id: str):
+    out = []
+    async for x in db.invii_email.find({"cliente_id": cliente_id}, P).sort("inviato_at", -1).limit(200):
+        desc = x.get("descrizione") or ("Rate da pagare" if x.get("solo_da_pagare") else "Piano di rateizzazione")
+        out.append(InvioLog(inviato_at=x["inviato_at"], tipo=x.get("tipo", "piano"), descrizione=desc, to=x["to"], inviato_da=x.get("inviato_da")))
+    return out
 
 
 @router.post("/clienti/trova-o-crea", response_model=Cliente)

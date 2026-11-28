@@ -33,6 +33,7 @@ class ClienteIn(BaseModel):
 
 class Cliente(ClienteIn):
     id: str = Field(default_factory=_uuid)
+    promemoria_attivo: bool = False  # avviso email automatico al cliente 7 giorni prima di ogni rata
     created_at: datetime = Field(default_factory=_now)
 
 
@@ -353,3 +354,15 @@ class InvioPianoOut(BaseModel):
     inviato_a: str
     risposte_a: Optional[str] = None
     link_valido_fino: str
+
+
+class PromemoriaClienteIn(BaseModel):
+    attivo: bool
+
+
+class InvioLog(BaseModel):
+    inviato_at: datetime
+    tipo: Literal["piano", "promemoria"] = "piano"
+    descrizione: str
+    to: str
+    inviato_da: Optional[str] = None  # utente dello studio, "automatico" per i promemoria

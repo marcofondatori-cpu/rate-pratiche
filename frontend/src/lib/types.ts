@@ -22,6 +22,7 @@ export interface ClienteIn {
 
 export interface Cliente extends ClienteIn {
   id: string;
+  promemoria_attivo: boolean;
   created_at: string;
 }
 
@@ -333,4 +334,16 @@ export interface InvioPianoOut {
   inviato_a: string;
   risposte_a: string | null;
   link_valido_fino: string;
+}
+
+export interface PromemoriaClienteIn {
+  attivo: boolean;
+}
+
+export interface InvioLog {
+  inviato_at: string;
+  tipo: "piano" | "promemoria";
+  descrizione: string;
+  to: string;
+  inviato_da: string | null;
 }

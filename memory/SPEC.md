@@ -94,6 +94,11 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Scheda cliente → "Invia al cliente via email": scelta (tutte / solo da pagare / singola pratica), anteprima destinatario (email del cliente in archivio), risposte a = email del referente del cliente (collection referenti), testo modificabile.
 - GET /api/clienti/{id}/invio-anteprima, POST /api/clienti/{id}/invia-piano {pratica_id, solo_da_pagare, messaggio}. Il proxy email Emergent non supporta allegati: l'email contiene il pulsante "Scarica il piano (PDF)" → GET /api/pubblico/piano/{token} (token casuale, collection pdf_link, valido 30 giorni, nessun login). Log in invii_email. 422 se il cliente non ha email; 503 se email sospese (crediti).
 
+## Promemoria automatici ai clienti + storico invii
+- Cliente.promemoria_attivo (default false), PATCH /api/clienti/{id}/promemoria {attivo}. Casella "Promemoria automatico al cliente" nella scheda cliente.
+- Nel cron delle 8:00 (lib/promemoria.promemoria_clienti): per i clienti attivi con email, rate non pagate di pratiche Attive con scadenza in (oggi, oggi+7] e senza scadenze.promemoria_cliente_at → una email per cliente (tabella rate), reply-to email del referente; poi marca promemoria_cliente_at (ogni rata ricordata una sola volta).
+- Storico: collection invii_email (tipo piano|promemoria, descrizione, to, inviato_da, inviato_at). GET /api/clienti/{id}/invii → sezione "Email inviate al cliente".
+
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
 - Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.

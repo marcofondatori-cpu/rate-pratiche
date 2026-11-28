@@ -55,6 +55,9 @@ Pronti nello Scadenziario (pagina "Scegli la procedura" → tessera del premio) 
 - Costo azienda = totale lordo + TFR del mese + contributi a carico ditta (INPS+INAIL) dal riepilogo contributi (da inserire: colonna gialla).
 - Il nuovo programma deve importare direttamente i PDF dei cedolini TeamSystem: un cedolino per pagina, il file contiene due copie identiche (tenerne una), i cedolini lunghi proseguono su più fogli (totali sull'ultimo), la chiave del dipendente è il codice fiscale (la matricola cambia nelle riassunzioni, es. lavoratori a chiamata).
 
+## Prima simulazione (Bellagio due, gen–ott 2026)
+Indicatori: vendite per ora totali 30%, vendite negozio per ora negozio 30%, vendite totali per ora laboratorio 20%, incidenza costo personale 20%; premio pieno 1.000 € per tempo pieno, in proporzione alle ore retribuite; soglie/obiettivi di prova da sostituire con i dati 2025. Normativa 2026: imposta sostitutiva 1%, limite 5.000 €, reddito anno precedente ≤ 80.000 € (L. 199/2025) — da verificare con il consulente del lavoro.
+
 ## Accessi (login separato, email e password, niente registrazione libera)
 - **Studio (amministratore e collaboratori)**: vede tutte le società, configura accordi, obiettivi, parametri fiscali, calcola, approva, esporta.
 - **Responsabile di società**: vede solo la propria società (o il proprio reparto); inserisce risultati degli obiettivi, valutazioni individuali, presenze/assenze; non vede le altre società né i parametri dello studio.

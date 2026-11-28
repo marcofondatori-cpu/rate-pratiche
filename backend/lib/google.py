@@ -15,7 +15,7 @@ from typing import Optional
 
 import httpx
 
-from lib.db import db
+from lib.db import db, e_fondatore
 
 logger = logging.getLogger(__name__)
 CONNECTORS_BASE = (os.environ.get("INTEGRATION_PROXY_URL") or "").strip() or "https://integrations.emergentagent.com"
@@ -70,7 +70,7 @@ async def call_provider(connection_id: str, method: str, url: str, **kwargs) -> 
 
 # ---------- Gmail ----------
 def gmail_attivo() -> bool:
-    return bool(os.environ.get("GMAIL_CONNECTION_ID"))
+    return e_fondatore() and bool(os.environ.get("GMAIL_CONNECTION_ID"))
 
 
 async def gmail_indirizzo() -> str:
@@ -112,7 +112,7 @@ CAL_NOME = "Rate clienti · Atena Consulting"
 
 
 def calendar_attivo() -> bool:
-    return bool(os.environ.get("GCAL_CONNECTION_ID"))
+    return e_fondatore() and bool(os.environ.get("GCAL_CONNECTION_ID"))
 
 
 async def _calendar_id(cid: str) -> str:
@@ -193,7 +193,7 @@ SHEET_HEADER = ["Cliente", "CF / P.IVA", "Referente", "Tipo atto", "Numero atto"
 
 
 def sheets_attivo() -> bool:
-    return bool(os.environ.get("GSHEETS_CONNECTION_ID"))
+    return e_fondatore() and bool(os.environ.get("GSHEETS_CONNECTION_ID"))
 
 
 def _it(iso: Optional[str]) -> str:

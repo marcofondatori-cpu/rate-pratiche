@@ -4,6 +4,8 @@ import AppShell from "@/components/AppShell";
 import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
 import RegistroAttivitaPage from "@/pages/RegistroAttivita";
+import Piattaforma from "@/pages/Piattaforma";
+import GestioneAbbonamento from "@/pages/GestioneAbbonamento";
 import ClienteDetail from "@/pages/ClienteDetail";
 import Clienti from "@/pages/Clienti";
 import Dashboard from "@/pages/Dashboard";
@@ -32,6 +34,8 @@ export default function App() {
           <Route path="/regole" element={<RegoleDecadenza />} />
           <Route path="/utenti" element={<Utenti />} />
           <Route path="/attivita" element={<RegistroAttivitaPage />} />
+          <Route path="/abbonamento" element={<GestioneAbbonamento />} />
+          <Route path="/piattaforma" element={<Piattaforma />} />
           <Route path="*" element={<Dashboard />} />
         </Route>
       </Routes>

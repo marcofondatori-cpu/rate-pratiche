@@ -270,12 +270,69 @@ export interface ImportazioneOut {
   pratica_duplicata_id: string | null;
 }
 
+export interface StudioInfo {
+  id: string;
+  nome: string;
+  stato: "attivo" | "in_attesa_pagamento" | "sospeso";
+  gratuito: boolean;
+}
+
 export interface Me {
   user_id: string;
   email: string | null;
   name: string | null;
-  role: string;
+  role: string | null;
   referente: string | null;
+  studio: StudioInfo | null;
+  platform_admin: boolean;
+}
+
+export interface StudioIn {
+  nome: string;
+}
+
+export interface CheckoutIn {
+  origin_url: string;
+}
+
+export interface CheckoutOut {
+  checkout_url: string;
+  session_id: string;
+}
+
+export interface StatoPagamento {
+  session_id: string;
+  status: string;
+  payment_status: string;
+  studio_attivo: boolean;
+}
+
+export type RuoloInvito = "admin" | "collaboratore" | "collaboratore_limitato" | "consultazione";
+
+export interface InvitoIn {
+  email: string;
+  role: RuoloInvito;
+  origin_url: string;
+}
+
+export interface Invito {
+  email: string;
+  role: string;
+  stato: "inviato" | "accettato" | "annullato";
+  creato_at: string;
+  creato_da: string | null;
+  inviato_con: string | null;
+}
+
+export interface StudioPiattaforma {
+  id: string;
+  nome: string;
+  stato: string;
+  gratuito: boolean;
+  created_at: string | null;
+  utenti: number;
+  clienti: number;
+  abbonamento_stato: string | null;
 }
 
 export interface Attivita {
@@ -299,7 +356,17 @@ export interface UtentiOut {
 export const ROLE_LABELS: Record<string, string> = {
   admin: "Amministratore",
   collaboratore: "Collaboratore",
+  collaboratore_limitato: "Collaboratore (solo i suoi clienti)",
+  consultazione: "Solo consultazione",
   in_attesa: "In attesa di approvazione",
+};
+
+export const ROLE_HINTS: Record<string, string> = {
+  admin: "Tutto, compresi collaboratori, inviti, logo e regole",
+  collaboratore: "Vede e modifica tutti i clienti dello studio",
+  collaboratore_limitato: "Vede e modifica solo i clienti di cui è referente (stessa email in Referenti)",
+  consultazione: "Vede clienti, pratiche e PDF senza poter modificare",
+  in_attesa: "Nessun accesso ai dati",
 };
 
 export interface PrimaScadenzaOut {

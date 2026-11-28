@@ -3,6 +3,8 @@
 import ipaddress
 import logging
 import os
+
+from lib.db import nome_studio, studio_corrente
 import re
 from html.parser import HTMLParser
 from urllib.parse import urlparse
@@ -95,7 +97,7 @@ def _assert_safe_email(subject: str, html: str) -> None:
 async def send_email(*, to: str, subject: str, html: str, reply_to: str | None = None) -> str | None:
     """Internal helper: `html` comes from a server-side template, never from request input (G4)."""
     _assert_safe_email(subject, html)
-    payload = {"to": [to], "subject": subject, "html": html, "from_name": os.environ["EMAIL_FROM_NAME"]}
+    payload = {"to": [to], "subject": subject, "html": html, "from_name": nome_studio() if studio_corrente() else os.environ["EMAIL_FROM_NAME"]}
     if reply_to or os.environ.get("EMAIL_REPLY_TO"):
         payload["contact_email"] = reply_to or os.environ["EMAIL_REPLY_TO"]
     try:

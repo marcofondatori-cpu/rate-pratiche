@@ -19,7 +19,7 @@ from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate
 
 from lib.auth import require_role, require_staff
 from lib.dates import today_iso
-from lib.db import db
+from lib.db import db, imposta_studio, nome_studio, raw_db
 from lib.email import EmailPaused, send_email
 from lib.google import ConnectorError, gmail_attivo, gmail_indirizzo, gmail_send
 from models.schemas import InvioAnteprimaOut, InvioPianoIn, InvioPianoOut, LogoInfo
@@ -27,7 +27,6 @@ from routers.studio import _rows
 
 router = APIRouter()
 P = {"_id": 0}
-STUDIO = "Atena Consulting srl"
 LOGO_MIME = {"image/png", "image/jpeg"}
 NAVY = colors.HexColor("#0F2942")
 GRIGIO = colors.HexColor("#64748B")
@@ -91,7 +90,7 @@ def _header(logo: Optional[dict], titolo: str, sottotitolo: str) -> list:
         ww = min(80 * mm, hh * w / h)
         left = Image(io.BytesIO(bytes(logo["data"])), width=ww, height=ww * h / w)
     else:
-        left = Paragraph(STUDIO, ParagraphStyle("lg", fontName="Helvetica-Bold", fontSize=15, textColor=NAVY))
+        left = Paragraph(nome_studio(), ParagraphStyle("lg", fontName="Helvetica-Bold", fontSize=15, textColor=NAVY))
     top = Table([[left, Paragraph("", studio)]], colWidths=[100 * mm, 80 * mm])  # il logo contiene già il nome
     top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
                              ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("LINEBELOW", (0, 0), (-1, 0), 1.2, NAVY),
@@ -191,13 +190,13 @@ async def build_pdf(cliente_id: str, pratica_id: Optional[str], solo_da_pagare: 
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(GRIGIO)
-        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · documento informativo, fanno fede gli atti dell'ente impositore")
+        canvas.drawString(15 * mm, 10 * mm, f"{nome_studio()} · documento informativo, fanno fede gli atti dell'ente impositore")
         canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
         canvas.restoreState()
 
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
-                      title=titolo, author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+                      title=titolo, author=nome_studio()).build(story, onFirstPage=footer, onLaterPages=footer)
     slug = re.sub(r"[^A-Za-z0-9]+", "_", c["ragione_sociale"]).strip("_")[:40] or "cliente"
     suffix = "rate_da_pagare" if solo_da_pagare else (f"piano_{pratiche[0]['numero_atto']}" if pratica_id else "piani")
     return buf.getvalue(), f"{slug}_{suffix}.pdf"
@@ -250,13 +249,13 @@ async def build_sintesi_pdf(cliente_id: str) -> tuple[bytes, str]:
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(GRIGIO)
-        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · documento informativo, fanno fede gli atti dell'ente impositore")
+        canvas.drawString(15 * mm, 10 * mm, f"{nome_studio()} · documento informativo, fanno fede gli atti dell'ente impositore")
         canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
         canvas.restoreState()
 
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
-                      title="Situazione delle pratiche", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+                      title="Situazione delle pratiche", author=nome_studio()).build(story, onFirstPage=footer, onLaterPages=footer)
     slug = re.sub(r"[^A-Za-z0-9]+", "_", c["ragione_sociale"]).strip("_")[:40] or "cliente"
     return buf.getvalue(), f"{slug}_situazione_{oggi}.pdf"
 
@@ -303,7 +302,7 @@ async def invio_anteprima(cliente_id: str, pratica_id: Optional[str] = None, sol
         except ConnectorError:
             mittente = None
     return InvioAnteprimaOut(mittente=mittente, destinatario=c.get("email"), risposte_a=await _referente_email(c), referente=c.get("referente_studio"),
-                             oggetto=f"{STUDIO} · {_oggetto(solo_da_pagare, sintesi)}",
+                             oggetto=f"{nome_studio()} · {_oggetto(solo_da_pagare, sintesi)}",
                              messaggio=_messaggio_default(c, solo_da_pagare, pratica, sintesi))
 
 
@@ -324,7 +323,7 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
     pdf, nome_pdf = await _pdf_invio(cliente_id, body.pratica_id, body.solo_da_pagare, body.sintesi)
     reply = await _referente_email(c)
     testo = "".join(f"<p style='margin:0 0 12px'>{escape(par).replace(chr(10), '<br>')}</p>" for par in body.messaggio.strip().split("\n\n"))
-    oggetto = f"{STUDIO} · {_oggetto(body.solo_da_pagare, body.sintesi)}"
+    oggetto = f"{nome_studio()} · {_oggetto(body.solo_da_pagare, body.sintesi)}"
     pr = await db.pratiche.find_one({"id": body.pratica_id}, P) if body.pratica_id else None
     desc = ("Situazione per tipo di atto" if body.sintesi else "Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
     if gmail_attivo():  # invio dal Gmail dello studio con il PDF allegato
@@ -350,7 +349,7 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
             f'{testo}'
             f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Scarica {"la situazione" if body.sintesi else "il piano"} (PDF)</a></p>'
             f'<p style="font-size:12px;color:#64748B">Il collegamento resta valido fino al {scade.strftime("%d/%m/%Y")}.</p>'
-            f'<p style="font-size:12px;color:#64748B">Inviato da {escape(STUDIO)}. Non chiediamo mai password o dati di pagamento via email.</p>'
+            f'<p style="font-size:12px;color:#64748B">Inviato da {escape(nome_studio())}. Non chiediamo mai password o dati di pagamento via email.</p>'
             f'</td></tr></table>')
     try:
         await send_email(to=to, subject=oggetto, html=html, reply_to=reply)
@@ -368,7 +367,11 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
 @router.get("/pubblico/piano/{token}")
 async def piano_pubblico(token: str):
     """Link inviato al cliente via email: nessun login, token casuale con scadenza."""
-    t = await db.pdf_link.find_one({"token": token}, P)
+    t = await raw_db.pdf_link.find_one({"token": token}, P)
+    studio = await raw_db.studi.find_one({"id": (t or {}).get("studio_id")}, P) if t else None
+    if not studio or studio.get("stato") != "attivo":
+        raise HTTPException(status_code=404, detail="Collegamento scaduto, revocato o non valido")
+    imposta_studio(studio["id"], studio["nome"])
     scade = t["scade_at"].replace(tzinfo=timezone.utc) if t and t["scade_at"].tzinfo is None else (t or {}).get("scade_at")
     if not t or t.get("revocato") or scade < datetime.now(timezone.utc):
         raise HTTPException(status_code=404, detail="Collegamento scaduto, revocato o non valido")
@@ -430,13 +433,13 @@ async def build_report(mese: str) -> bytes:
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(GRIGIO)
-        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · report interno")
+        canvas.drawString(15 * mm, 10 * mm, f"{nome_studio()} · report interno")
         canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
         canvas.restoreState()
 
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
-                      title=f"Report {mese}", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+                      title=f"Report {mese}", author=nome_studio()).build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
 
 
@@ -479,7 +482,7 @@ async def report_clienti():
         if r["scaduto"]:
             style.append(("TEXTCOLOR", (6, i), (6, i), colors.HexColor("#B91C1C")))
         data.append(celle)
-    data.append([Paragraph("<b>TOTALE STUDIO</b>", bold)] + [Paragraph(f"<b>{_eur(tot[n])}</b>", cell) for n, _ in GRUPPI]
+    data.append([Paragraph("<b>TOTALE nome_studio()</b>", bold)] + [Paragraph(f"<b>{_eur(tot[n])}</b>", cell) for n, _ in GRUPPI]
                 + [_eur(sum(r["residuo"] for r in righe)), _eur(sum(r["scaduto"] for r in righe))])
     style += [("BACKGROUND", (0, len(data) - 1), (-1, len(data) - 1), colors.HexColor("#F1F5F9")),
               ("FONT", (5, len(data) - 1), (6, len(data) - 1), "Helvetica-Bold", 8)]
@@ -491,12 +494,12 @@ async def report_clienti():
         canvas.saveState()
         canvas.setFont("Helvetica", 7.5)
         canvas.setFillColor(GRIGIO)
-        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · report interno")
+        canvas.drawString(15 * mm, 10 * mm, f"{nome_studio()} · report interno")
         canvas.drawRightString(282 * mm, 10 * mm, f"Pagina {doc.page}")
         canvas.restoreState()
 
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
-                      title="Situazione clienti", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+                      title="Situazione clienti", author=nome_studio()).build(story, onFirstPage=footer, onLaterPages=footer)
     return Response(content=buf.getvalue(), media_type="application/pdf",
                     headers={"Content-Disposition": f'attachment; filename="situazione_clienti_{oggi}.pdf"'})

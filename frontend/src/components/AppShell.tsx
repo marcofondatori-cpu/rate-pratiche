@@ -2,7 +2,8 @@ import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CalendarDays, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
+import { Building2, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
+import { AbbonamentoStudio, NuovoStudio } from "@/components/StudioAccesso";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
@@ -19,14 +20,14 @@ const NAV = [
   { to: "/attivita", label: "Registro attività", icon: History, testid: "nav-attivita", end: false },
 ];
 
-function Brand() {
+function Brand({ nome }: { nome?: string }) {
   return (
     <div className="flex items-center gap-2.5" data-testid="app-brand">
       <span className="grid size-9 place-items-center rounded-md bg-sky-600/90 text-white">
         <Landmark className="size-5" />
       </span>
       <div className="leading-tight">
-        <p className="font-heading text-[15px] font-bold tracking-tight text-white" data-testid="studio-name">{STUDIO_NAME}</p>
+        <p className="font-heading text-[15px] font-bold tracking-tight text-white" data-testid="studio-name">{nome ?? STUDIO_NAME}</p>
         <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Scadenziario rate fiscali</p>
       </div>
     </div>
@@ -64,21 +65,37 @@ function AuthedShell() {
   }, [userId]);
 
   const me = useQuery({ queryKey: ["me", userId], queryFn: () => apiGet<Me>("/me") });
+  if (me.isLoading)
+    return (
+      <div className="grid min-h-screen place-items-center bg-background text-sm text-muted-foreground" data-testid="shell-caricamento">
+        Caricamento…
+      </div>
+    );
+  if (me.data && !me.data.studio) return <NuovoStudio me={me.data} />;
   if (me.data?.role === "in_attesa") return <PendingApproval me={me.data} />;
+  if (me.data?.studio && me.data.studio.stato !== "attivo") return <AbbonamentoStudio me={me.data} />;
   const isAdmin = me.data?.role === "admin";
-  const nav = isAdmin
-    ? [
-        ...NAV,
-        { to: "/referenti", label: "Referenti e promemoria", icon: MailCheck, testid: "nav-referenti", end: false },
-        { to: "/regole", label: "Regole decadenza", icon: Scale, testid: "nav-regole", end: false },
-        { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false },
-      ]
-    : NAV;
+  const sola = me.data?.role === "consultazione";
+  const base = sola ? NAV.filter((n) => !n.to.startsWith("/pratiche")) : NAV;
+  const nav = [
+    ...base,
+    ...(isAdmin
+      ? [
+          { to: "/referenti", label: "Referenti e promemoria", icon: MailCheck, testid: "nav-referenti", end: false },
+          { to: "/regole", label: "Regole decadenza", icon: Scale, testid: "nav-regole", end: false },
+          { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false },
+        ]
+      : []),
+    ...(isAdmin && me.data?.studio && !me.data.studio.gratuito
+      ? [{ to: "/abbonamento", label: "Abbonamento", icon: CreditCard, testid: "nav-abbonamento", end: false }]
+      : []),
+    ...(me.data?.platform_admin ? [{ to: "/piattaforma", label: "Studi abbonati", icon: Building2, testid: "nav-piattaforma", end: false }] : []),
+  ];
 
   return (
     <div className="min-h-screen bg-background lg:pl-64">
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 lg:flex">
-        <Brand />
+        <Brand nome={me.data?.studio?.nome} />
         <nav className="mt-10 flex flex-col gap-1">
           {nav.map((n) => (
             <NavLink
@@ -103,7 +120,7 @@ function AuthedShell() {
           <div className="min-w-0 leading-tight">
             <p className="truncate text-sm text-white" data-testid="current-user-email">{me.data?.email ?? "—"}</p>
             <p className="text-xs text-slate-400" data-testid="current-user-role">
-              {me.data ? ROLE_LABELS[me.data.role] ?? me.data.role : ""}
+              {me.data?.role ? ROLE_LABELS[me.data.role] ?? me.data.role : ""}
             </p>
           </div>
         </div>
@@ -112,7 +129,7 @@ function AuthedShell() {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 bg-sidebar px-4 pt-3 lg:hidden">
         <div className="flex items-center justify-between">
-          <Brand />
+          <Brand nome={me.data?.studio?.nome} />
           <UserButton />
         </div>
         <nav className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-2">
@@ -137,6 +154,11 @@ function AuthedShell() {
       </header>
 
       <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        {sola && (
+          <p className="mb-6 flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-4 py-2 text-sm text-sky-900" data-testid="banner-sola-consultazione">
+            <Eye className="size-4" /> Accesso in sola consultazione: puoi vedere clienti, pratiche e PDF ma non modificare i dati.
+          </p>
+        )}
         <Outlet context={{ isAdmin }} />
       </main>
     </div>

@@ -1,0 +1,111 @@
+{
+  "iteration": 6,
+  "mode": "generate",
+  "summary": "New briefing scope: multi-tenant studio isolation, roles (consultazione, collaboratore_limitato), invites, subscription lifecycle, 'clienti senza email' wizard, and existing Atena functionality. 8 acceptance-matrix criteria covered with 7 new backend test files (11 tests) + 6 new named browser checks. Full backend suite: 48/51 passed; 3 pre-existing failures are unrelated to this iteration's matrix (data drift / scoping changes from earlier sessions' fixtures, see notes). All 6 browser checks passed on first run; 1 ran through the public preview URL per instructions.",
+  "passed": 13,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Separazione dei dati tra studi",
+      "name": "test_tscheck_separazione_studi.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /clienti/e7f163db-fc6c-43b8-b5ed-ea0d64a0933f as TEST_Studio B admin -> 404; studio B's /clienti list has no Atena rows. A tscheck- client created by studio B with studio_id='atena' forced into the body is still created only under test-studio-b: GET by id from admin_client (Atena) -> 404, and it never appears in Atena's /clienti list."
+    },
+    {
+      "criterion": "Ruolo solo consultazione",
+      "name": "test_tscheck_ruolo_consultazione.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "consult_client: GET /clienti -> 200; POST /clienti -> 403 detail 'Accesso in sola consultazione: non puoi modificare i dati'; PUT /clienti/{existing_id} -> same 403."
+    },
+    {
+      "criterion": "Ruolo solo consultazione (UI)",
+      "name": "ruolo-consultazione-banner-menu",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Ran through the public preview URL. Signed in as consult+clerk_test: banner-sola-consultazione visible with text 'Accesso in sola consultazione'; nav-nuova-pratica and nav-importa-atti absent (count 0); clicking Clienti loads the list (GET 200)."
+    },
+    {
+      "criterion": "Collaboratore limitato ai propri clienti",
+      "name": "test_tscheck_collaboratore_limitato.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "limitato_client /clienti contains 'TEST_Cliente Limitato...' and no 'BELLAGIO*' rows; GET /clienti/{BELLAGIO_SRL_id} -> 404. POST /clienti with referente_studio='Un Altro Referente' in the body returns referente_studio forced to 'TEST_RefLimitato', and the new row then appears in the limitato's own /clienti list."
+    },
+    {
+      "criterion": "Collaboratore limitato ai propri clienti (UI)",
+      "name": "collaboratore-limitato-lista-clienti",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as limitato+clerk_test, /clienti shows 'TEST_Cliente Limitato' visible and zero occurrences of the exact text 'BELLAGIO SRL'."
+    },
+    {
+      "criterion": "Invito collaboratore via email",
+      "name": "test_tscheck_inviti_collaboratore.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "admin_client POST /inviti {email: tscheck-invito-*@example.com, role: collaboratore} -> 201 stato 'inviato'; appears in admin's GET /inviti but NOT in studiob_client's GET /inviti (studio isolation); DELETE /inviti/{email} -> 200 stato 'annullato'. collab_client POST /inviti -> 403 (non-admin)."
+    },
+    {
+      "criterion": "Invito collaboratore via email (UI)",
+      "name": "invito-collaboratore-ui",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin on /utenti: filled 'Invita un collaboratore' form with a tscheck-*@example.com address and role 'Solo consultazione', submitted -> invito-{email} row appears with 'In attesa di registrazione'; clicked Annulla -> row disappears."
+    },
+    {
+      "criterion": "Utente registrato senza studio",
+      "name": "test_tscheck_utente_senza_studio.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "nuovo_client GET /me -> studio is null; GET /clienti -> 403."
+    },
+    {
+      "criterion": "Utente registrato senza studio (UI)",
+      "name": "nuovo-utente-senza-studio",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as nuovo+clerk_test: 'nuovo-studio' page rendered with title 'Attiva lo scadenziario per il tuo studio', nome field and 'Continua al pagamento' button visible; no /api/clienti|pratiche|scadenze request fired during the whole flow."
+    },
+    {
+      "criterion": "Abbonamento studio",
+      "name": "test_tscheck_abbonamento_studio.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /studi {nome: tscheck-studio-abbonamento} -> 201 stato 'in_attesa_pagamento', requester becomes admin of it; with that studio not active, GET /clienti -> 402; POST /abbonamento/checkout -> 200 with a checkout_url starting with http(s); POST /stripe/webhook with an invalid stripe-signature -> 400; GET /abbonamento/stato/{session_id} from a different user (Atena admin) -> 404, from the owning user -> 200 studio_attivo:false. Cleanup: deleted the tscheck- studio/transaction and reset the fixture user back to studio-less via direct Mongo update (matching what make_test_users.py does on every run)."
+    },
+    {
+      "criterion": "Clienti senza email",
+      "name": "test_tscheck_clienti_senza_email.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "PUT /clienti/{tscheck_id} with email 'non-e-una-email' -> 422 with an Italian 'non valida' message; PUT with a valid email -> 200, and GET /clienti then shows that email on the row."
+    },
+    {
+      "criterion": "Clienti senza email (UI)",
+      "name": "clienti-senza-email-atena",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin on /clienti: 'clienti-senza-email' banner expandable, showing a tscheck- row created via API. Entering 'test@b' (HTML5-valid shape, fails the backend TLD regex) and Salva -> rejected with an on-page 'non valid...' message (backend 422 visible in console). Entering a valid email and Salva -> the row disappears from the 'senza email' list."
+    },
+    {
+      "criterion": "Funzioni esistenti per Atena",
+      "name": "funzioni-esistenti-atena",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Admin Atena: nav-piattaforma ('Studi abbonati') absent for this non-platform-owner test account; /clienti shows BELLAGIO SRL, BELLAGIO DUE S.R.L., PASTICCIANDO SRL; opened BELLAGIO SRL, clicked its first attached document link, GET /api/documenti/{id}/file returned 200 in the network response."
+    }
+  ],
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "notes": [
+    "Matrix had 8 criteria; covered with 13 artifacts (7 backend test files = 11 tests, 6 browser checks) -- several criteria have both an API-level test and a UI check since they are API-backed UI behaviors, per instructions.",
+    "'Studi abbonati' (GET /piattaforma/studi, require_platform) was not given its own backend test file because the briefing's matrix only asserts its ABSENCE for the test admin account under 'Funzioni esistenti per Atena', which the browser check already covers (nav-piattaforma count 0); the platform-admin-only access itself was out of scope (no platform-admin test credential provided).",
+    "Pre-existing full-suite failures NOT part of this iteration's matrix, left unfixed per 'fix no application code' rule and reported here for visibility: (1) test_tscheck_clienti_duplicati_merged.py expects exactly 6 pratiche on the real BELLAGIO SRL but it now has 8 (real data grew since that test was written in an earlier session); (2) both tests in test_tscheck_import_job_recovery.py now get 404 'Importazione non trovata' because import_jobs became a studio-scoped collection and the tests insert fixture rows via raw pymongo without a studio_id field, so the scoped query no longer matches -- a harness/fixture mismatch from a prior session, not something this iteration's briefing asked to fix.",
+    "Gmail/Calendar/Sheets-only-for-Atena and the Stripe sandbox payment-completion exclusion (spec_deviations) were respected: the invite test used only @example.com addresses and the abbonamento test only verified checkout_url creation + webhook rejection, never completing a real card payment.",
+    "No seeded/real data was modified: all fixture rows use the 'tscheck-' prefix, cleanup renamed/removed/reset only rows this session created (including a direct Mongo reset of the 'nuovo' fixture user back to studio-less, matching what make_test_users.py itself does on every run). clerk_test.json tickets were refreshed via make_test_users.py before each browser check since Clerk sign-in tickets are single-use; it was re-run one final time after testing so credentials are fresh for any follow-up.",
+    "0 bugs found this iteration."
+  ]
+}

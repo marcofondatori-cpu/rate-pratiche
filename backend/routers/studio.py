@@ -12,7 +12,7 @@ from lib.attivita import registra, registra_pratica
 from lib.auth import require_staff
 from lib.decadenza import aggiorna_decadenze
 from lib.dates import today_iso
-from lib.db import db
+from lib.db import db, senza_limite_referente
 from lib.rate import genera_piano, prima_scadenza_avviso_bonario
 from models.schemas import (
     CartelleIn, Cliente, ClienteDettaglio, ClienteIn, InvioLog, PromemoriaClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
@@ -157,11 +157,22 @@ def _cf(v: str) -> str:
 
 
 async def _cliente_per_cf(cf: str) -> Optional[dict]:
-    return await db.clienti.find_one({"codice_fiscale_piva": {"$regex": f"^\\s*{re.escape(_cf(cf))}\\s*$", "$options": "i"}}, P)
+    with senza_limite_referente():  # niente doppioni anche se il cliente è seguito da un altro referente
+        return await db.clienti.find_one({"codice_fiscale_piva": {"$regex": f"^\\s*{re.escape(_cf(cf))}\\s*$", "$options": "i"}}, P)
+
+
+def _referente_forzato(body: ClienteIn, member: dict) -> ClienteIn:
+    """Il collaboratore limitato crea clienti solo a proprio nome (altrimenti non potrebbe più vederli)."""
+    if member["role"] == "collaboratore_limitato":
+        if not member.get("referente_limitato"):
+            raise HTTPException(status_code=403, detail="Il tuo utente non è collegato a un referente: chiedi all'amministratore")
+        return body.model_copy(update={"referente_studio": member["referente_limitato"]})
+    return body
 
 
 @router.post("/clienti", response_model=Cliente, status_code=201)
-async def create_cliente(body: ClienteIn):
+async def create_cliente(body: ClienteIn, member: dict = Depends(require_staff)):
+    body = _referente_forzato(body, member)
     if await _cliente_per_cf(body.codice_fiscale_piva):
         raise HTTPException(status_code=409, detail="Esiste già un cliente con questo codice fiscale / partita IVA")
     cliente = Cliente(**{**body.model_dump(), "codice_fiscale_piva": _cf(body.codice_fiscale_piva)})
@@ -209,10 +220,13 @@ async def revoca_link(invio_id: str, member: dict = Depends(require_staff)):
 
 
 @router.post("/clienti/trova-o-crea", response_model=Cliente)
-async def trova_o_crea_cliente(body: ClienteIn):
+async def trova_o_crea_cliente(body: ClienteIn, member: dict = Depends(require_staff)):
     """Usato da importazione/wizard: se il codice fiscale è già in archivio restituisce quel cliente (niente doppioni)."""
+    body = _referente_forzato(body, member)
     esistente = await _cliente_per_cf(body.codice_fiscale_piva)
     if esistente:
+        if not await db.clienti.find_one({"id": esistente["id"]}, {"_id": 0, "id": 1}):
+            raise HTTPException(status_code=409, detail="Questo cliente è già in archivio ed è seguito da un altro referente")
         return Cliente(**esistente)
     cliente = Cliente(**{**body.model_dump(), "codice_fiscale_piva": _cf(body.codice_fiscale_piva)})
     await db.clienti.insert_one(cliente.model_dump())
@@ -231,7 +245,8 @@ async def get_cliente(cliente_id: str):
 
 
 @router.put("/clienti/{cliente_id}", response_model=Cliente)
-async def update_cliente(cliente_id: str, body: ClienteIn):
+async def update_cliente(cliente_id: str, body: ClienteIn, member: dict = Depends(require_staff)):
+    body = _referente_forzato(body, member)
     doc = await db.clienti.find_one_and_update(
         {"id": cliente_id}, {"$set": body.model_dump()}, projection=P, return_document=True
     )

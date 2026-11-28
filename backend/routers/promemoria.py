@@ -11,9 +11,9 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from pymongo.errors import DuplicateKeyError
 
-from lib.auth import require_role, require_staff
+from lib.auth import require_role, require_staff, require_studio_completo
 from lib.dates import today_iso
-from lib.db import db
+from lib.db import db, imposta_studio, raw_db
 from lib.promemoria import esegui_promemoria
 from lib.google import CAL_NOME, SHEET_TITOLO, calendar_attivo, sheets_attivo, sincronizza_calendario, sincronizza_sheets
 from models.schemas import EsitoPromemoria, Referente, ReferenteIn, StatoCalendario, StatoSheets
@@ -73,7 +73,12 @@ class _Envelope(BaseModel):
 
 async def _run_daily(day: str) -> None:
     try:
-        await esegui_promemoria()
+        async for st in raw_db.studi.find({"stato": "attivo"}, {"_id": 0}):  # ogni studio con i suoi dati
+            imposta_studio(st["id"], st["nome"])
+            try:
+                await esegui_promemoria()
+            except Exception:
+                logger.exception("promemoria %s studio %s fallito", day, st["id"])
     except Exception:
         logger.exception("promemoria %s fallito", day)
         # libera la chiave del giorno (senza cancellare nulla) per permettere un nuovo tentativo
@@ -125,7 +130,7 @@ async def _sync_bg() -> None:
 
 
 @router.post("/calendario/google/sincronizza", response_model=StatoCalendario, status_code=202)
-async def avvia_sync_calendario(member: dict = Depends(require_staff)):
+async def avvia_sync_calendario(member: dict = Depends(require_studio_completo)):
     if not calendar_attivo():
         raise HTTPException(status_code=409, detail="Google Calendar non collegato")
     if not _sync_in_corso:
@@ -158,7 +163,7 @@ async def _sheets_bg() -> None:
 
 
 @router.post("/sheets/google/sincronizza", response_model=StatoSheets, status_code=202)
-async def avvia_sync_sheets(member: dict = Depends(require_staff)):
+async def avvia_sync_sheets(member: dict = Depends(require_studio_completo)):
     if not sheets_attivo():
         raise HTTPException(status_code=409, detail="Google Sheets non collegato")
     if not _sheets_in_corso:

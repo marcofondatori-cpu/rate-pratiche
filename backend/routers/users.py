@@ -1,26 +1,41 @@
 import re
+from datetime import datetime, timezone
+from html import escape
 
 from fastapi import APIRouter, Depends, HTTPException
+from pymongo import ReturnDocument
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
-from lib.db import db
-from models.schemas import Me, RoleIn, UtenteOut, UtentiOut
+from lib.db import imposta_studio, nome_studio, raw_db
+from lib.email import EmailPaused, send_email
+from lib.google import ConnectorError, gmail_attivo, gmail_send
+from models.schemas import Invito, InvitoIn, Me, RoleIn, StudioInfo, UtenteOut, UtentiOut
 
 router = APIRouter()
+
+ROLE_LABEL = {"admin": "Amministratore", "collaboratore": "Collaboratore", "collaboratore_limitato": "Collaboratore (solo i suoi clienti)",
+              "consultazione": "Solo consultazione"}
 
 
 @router.get("/me", response_model=Me)
 async def me(member: dict = Depends(current_member)):
     ref = None
-    if member.get("email"):
-        r = await db.referenti.find_one({"email": {"$regex": f"^{re.escape(member['email'])}$", "$options": "i"}}, {"_id": 0, "nome": 1})
+    studio = member.get("studio")
+    if member.get("email") and studio:
+        r = await raw_db.referenti.find_one({"studio_id": studio["id"], "email": {"$regex": f"^{re.escape(member['email'])}$", "$options": "i"}},
+                                            {"_id": 0, "nome": 1})
         ref = (r or {}).get("nome")
-    return Me(**{k: v for k, v in member.items() if k in Me.model_fields}, referente=ref)
+    return Me(user_id=member["user_id"], email=member.get("email"), name=member.get("name"), role=member.get("role"),
+              referente=ref, studio=StudioInfo(**studio) if studio else None, platform_admin=bool(member.get("platform_admin")))
+
+
+def _mine(admin: dict) -> dict:
+    return {"studio_id": admin["studio_id"], **IN_ENV}
 
 
 @router.get("/users", response_model=UtentiOut)
 async def list_users(admin: dict = Depends(require_role("admin"))):
-    people = await db.users.find(IN_ENV, {"_id": 0}).sort("email", 1).to_list(1000)
+    people = await raw_db.users.find(_mine(admin), {"_id": 0}).sort("email", 1).to_list(1000)
     return UtentiOut(
         roles=[r for r in ROLES if RANK[r] <= RANK[admin["role"]]],
         users=[UtenteOut(user_id=p["user_id"], email=p.get("email"), name=p.get("name"),
@@ -32,11 +47,67 @@ async def list_users(admin: dict = Depends(require_role("admin"))):
 async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_role("admin"))):
     if body.role not in ROLES or RANK[body.role] > RANK[admin["role"]]:
         raise HTTPException(status_code=403, detail="Non autorizzato")
-    target = await db.users.find_one({"user_id": user_id, **IN_ENV}, {"_id": 0})
+    target = await raw_db.users.find_one({"user_id": user_id, **_mine(admin)}, {"_id": 0})
     if target is None:
         raise HTTPException(status_code=404, detail="Utente non trovato")
     if (effective_role(target.get("role")) == "admin" and body.role != "admin"
-            and await db.users.count_documents({"role": "admin", **IN_ENV}) <= 1):
+            and await raw_db.users.count_documents({"role": "admin", **_mine(admin)}) <= 1):
         raise HTTPException(status_code=409, detail="Deve restare almeno un amministratore")
-    await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+    await raw_db.users.update_one({"user_id": user_id, "studio_id": admin["studio_id"]}, {"$set": {"role": body.role}})
     return UtenteOut(user_id=user_id, email=target.get("email"), name=target.get("name"), role=body.role)
+
+
+# ---------- Inviti ----------
+@router.get("/inviti", response_model=list[Invito])
+async def list_inviti(admin: dict = Depends(require_role("admin"))):
+    return [Invito(**i) async for i in raw_db.inviti.find({"studio_id": admin["studio_id"]}, {"_id": 0}).sort("creato_at", -1).limit(200)]
+
+
+@router.post("/inviti", response_model=Invito, status_code=201)
+async def crea_invito(body: InvitoIn, admin: dict = Depends(require_role("admin"))):
+    email = body.email.lower()
+    if RANK[body.role] > RANK[admin["role"]]:
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    esistente = await raw_db.users.find_one({"email": {"$regex": f"^{re.escape(email)}$", "$options": "i"}}, {"_id": 0})
+    if esistente and esistente.get("studio_id"):
+        raise HTTPException(status_code=409, detail="Questa email ha già un accesso a uno studio")
+    link = f"{body.origin_url.rstrip('/')}/sign-up"
+    studio = nome_studio()
+    subject = f"{studio} ti invita allo scadenziario rate fiscali"
+    html = (f'<div style="font-family:Arial,sans-serif;color:#0F2942;font-size:14px">'
+            f"<p>Ciao,</p><p>{escape(admin.get('name') or admin.get('email') or 'Lo studio')} ti ha invitato a usare lo scadenziario delle rate fiscali di "
+            f"<b>{escape(studio)}</b> come <b>{escape(ROLE_LABEL[body.role])}</b>.</p>"
+            f"<p>Registrati con questo indirizzo email ({escape(email)}): l'accesso si attiva da solo appena confermi l'email.</p>"
+            f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Registrati</a></p>'
+            f'<p style="font-size:12px;color:#64748B">Se non aspettavi questo invito puoi ignorare l\'email.</p></div>')
+    try:
+        if gmail_attivo():
+            await gmail_send(to=email, subject=subject, html=html, reply_to=admin.get("email"))
+            con = "gmail"
+        else:
+            await send_email(to=email, subject=subject, html=html, reply_to=admin.get("email"))
+            con = "email"
+    except (ConnectorError, EmailPaused):
+        raise HTTPException(status_code=503, detail="Invio dell'invito non riuscito: riprova più tardi")
+    doc = await raw_db.inviti.find_one_and_update(
+        {"email": email, "studio_id": admin["studio_id"]},
+        {"$set": {"email": email, "studio_id": admin["studio_id"], "role": body.role, "stato": "inviato",
+                  "creato_at": datetime.now(timezone.utc), "creato_da": admin.get("email"), "inviato_con": con}},
+        upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    if esistente and not esistente.get("studio_id"):  # già registrato senza studio: entra subito
+        await raw_db.inviti.update_one({"email": email, "studio_id": admin["studio_id"]}, {"$set": {"stato": "accettato", "user_id": esistente["user_id"]}})
+        await raw_db.users.update_one({"user_id": esistente["user_id"]}, {"$set": {"studio_id": admin["studio_id"], "role": body.role}})
+        doc["stato"] = "accettato"
+    return Invito(**doc)
+
+
+@router.delete("/inviti/{email}", response_model=Invito)
+async def annulla_invito(email: str, admin: dict = Depends(require_role("admin"))):
+    doc = await raw_db.inviti.find_one_and_update({"email": email.lower(), "studio_id": admin["studio_id"], "stato": "inviato"},
+                                                  {"$set": {"stato": "annullato"}}, projection={"_id": 0}, return_document=ReturnDocument.AFTER)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Invito non trovato")
+    return Invito(**doc)
+
+
+__all__ = ["router", "imposta_studio"]

@@ -11,6 +11,7 @@ import PageHeader from "@/components/PageHeader";
 import { apiDownload, apiGet, errorMessage } from "@/lib/api";
 import RegistraRateAder, { rateAderScadute } from "@/components/RegistraRateAder";
 import InviaSituazioneTutti from "@/components/InviaSituazioneTutti";
+import ClientiSenzaEmail from "@/components/ClientiSenzaEmail";
 import type { ClienteListItem, Me, Riepilogo, ScadenzaRow } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -86,6 +87,7 @@ export default function Clienti() {
           </div>
         </div>
       )}
+      {me.data?.role !== "consultazione" && <ClientiSenzaEmail clienti={tutti.data ?? []} />}
       <div className="relative mb-4 max-w-md">
         <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
         <Input

@@ -324,12 +324,67 @@ class EsitoPromemoria(BaseModel):
 
 
 # ---------- Utenti ----------
+class StudioInfo(BaseModel):
+    id: str
+    nome: str
+    stato: Literal["attivo", "in_attesa_pagamento", "sospeso"]
+    gratuito: bool = False
+
+
 class Me(BaseModel):
     user_id: str
     email: Optional[str] = None
     name: Optional[str] = None
-    role: str
+    role: Optional[str] = None  # ruolo nello studio; None = nessuno studio
     referente: Optional[str] = None  # nome del referente con la stessa email (clienti seguiti)
+    studio: Optional[StudioInfo] = None
+    platform_admin: bool = False
+
+
+class StudioIn(BaseModel):
+    nome: str = Field(min_length=2, max_length=120)
+
+
+class CheckoutIn(BaseModel):
+    origin_url: str = Field(pattern=r"^https?://")
+
+
+class CheckoutOut(BaseModel):
+    checkout_url: str
+    session_id: str
+
+
+class StatoPagamento(BaseModel):
+    session_id: str
+    status: str
+    payment_status: str
+    studio_attivo: bool
+
+
+class InvitoIn(BaseModel):
+    email: EmailStr
+    role: Literal["admin", "collaboratore", "collaboratore_limitato", "consultazione"]
+    origin_url: str = Field(pattern=r"^https?://")
+
+
+class Invito(BaseModel):
+    email: str
+    role: str
+    stato: Literal["inviato", "accettato", "annullato"]
+    creato_at: datetime
+    creato_da: Optional[str] = None
+    inviato_con: Optional[str] = None  # "gmail" | "email"
+
+
+class StudioPiattaforma(BaseModel):
+    id: str
+    nome: str
+    stato: str
+    gratuito: bool = False
+    created_at: Optional[datetime] = None
+    utenti: int
+    clienti: int
+    abbonamento_stato: Optional[str] = None
 
 
 class Attivita(BaseModel):

@@ -3,7 +3,7 @@ import asyncio, json, os, sys, urllib.error, urllib.request
 sys.path.insert(0, "/app/backend")
 from dotenv import load_dotenv
 load_dotenv("/app/backend/.env")
-from lib.db import db
+from lib.db import raw_db as db
 
 SK = os.environ["CLERK_SECRET_KEY"]
 
@@ -23,11 +23,18 @@ def get_or_create(email):
 
 async def main():
     out = {}
-    for key, email, role in [("admin", "admin+clerk_test@studio.it", "admin"),
-                             ("collab", "collab+clerk_test@studio.it", "collaboratore"),
-                             ("pending", "pending+clerk_test@studio.it", "in_attesa")]:
+    from datetime import datetime, timezone
+    await db.studi.update_one({"id": "test-studio-b"}, {"$setOnInsert": {"id": "test-studio-b", "nome": "TEST_Studio B", "stato": "attivo",
+                              "gratuito": False, "created_at": datetime.now(timezone.utc)}}, upsert=True)
+    for key, email, role, studio in [("admin", "admin+clerk_test@studio.it", "admin", "atena"),
+                             ("collab", "collab+clerk_test@studio.it", "collaboratore", "atena"),
+                             ("pending", "pending+clerk_test@studio.it", "in_attesa", "atena"),
+                             ("consult", "consult+clerk_test@studio.it", "consultazione", "atena"),
+                             ("limitato", "limitato+clerk_test@studio.it", "collaboratore_limitato", "atena"),
+                             ("studiob", "studiob+clerk_test@studio.it", "admin", "test-studio-b"),
+                             ("nuovo", "nuovo+clerk_test@studio.it", None, None)]:
         u = get_or_create(email)
-        await db.users.update_one({"user_id": u["id"]}, {"$set": {"user_id": u["id"], "email": email, "role": role, "env": "preview"}}, upsert=True)
+        await db.users.update_one({"user_id": u["id"]}, {"$set": {"user_id": u["id"], "email": email, "role": role, "studio_id": studio, "env": "preview"}}, upsert=True)
         s = bapi("/sessions", {"user_id": u["id"]})
         tok = bapi(f"/sessions/{s['id']}/tokens", {"expires_in_seconds": 3600})["jwt"]
         ticket = bapi("/sign_in_tokens", {"user_id": u["id"], "expires_in_seconds": 3600})["token"]

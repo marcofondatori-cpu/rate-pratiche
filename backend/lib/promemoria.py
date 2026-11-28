@@ -10,7 +10,7 @@ from html import escape
 
 from lib.auth import IN_ENV
 from lib.dates import today_iso
-from lib.db import db
+from lib.db import db, studio_corrente
 from lib.decadenza import aggiorna_decadenze
 from lib.email import EmailPaused, send_email
 
@@ -212,7 +212,7 @@ async def esegui_promemoria(solo_a: str | None = None) -> dict:
         con_email = {r["nome"] for r in referenti}
         saltati = sorted({r["referente"] or "(senza referente)" for r in rows} - con_email)
 
-    admins = [solo_a] if solo_a else [u["email"] async for u in db.users.find({"role": "admin", "email": {"$nin": [None, ""]}, **IN_ENV}, {"email": 1})]
+    admins = [solo_a] if solo_a else [u["email"] async for u in db.users.find({"role": "admin", "studio_id": studio_corrente(), "email": {"$nin": [None, ""]}, **IN_ENV}, {"email": 1})]
     subject = f"Riepilogo studio al {data_it}: {sum(r['ritardo'] for r in rows)} rate in ritardo, {sum(not r['ritardo'] for r in rows)} in scadenza"
     intro = f"Tutte le rate dello studio al {data_it}."
     if saltati:

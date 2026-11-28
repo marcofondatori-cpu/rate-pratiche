@@ -14,7 +14,7 @@ from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 
 from lib.attivita import registra_pratica
 from lib.auth import require_staff
-from lib.db import db
+from lib.db import db, raw_db
 from lib.estrazione import estrai_atto
 from models.schemas import ApplicaPianoIn, Cliente, ConfrontoOut, Documento, ImportazioneOut, ImportJob, Pratica, PraticaDettaglio, Scadenza
 from routers.studio import _rows
@@ -28,7 +28,7 @@ EXT_MIME = {".pdf": "application/pdf", ".jpg": "image/jpeg", ".jpeg": "image/jpe
 
 
 def _bucket() -> AsyncIOMotorGridFSBucket:
-    return AsyncIOMotorGridFSBucket(db, bucket_name="documenti")
+    return AsyncIOMotorGridFSBucket(raw_db, bucket_name="documenti")
 
 
 async def _read_upload(file: UploadFile) -> tuple[bytes, str, str]:

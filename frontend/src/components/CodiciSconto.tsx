@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { TicketPercent } from "lucide-react";
+import { Link2, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -62,6 +62,19 @@ export default function CodiciSconto() {
               <span className="font-mono font-semibold">{c.codice}</span>
               <span>-{c.percentuale}% per {c.mesi} mesi</span>
               <span className="text-xs text-muted-foreground">usato {c.utilizzi} {c.utilizzi === 1 ? "volta" : "volte"}{c.nota ? ` · ${c.nota}` : ""}</span>
+              {c.attivo && (
+                <Button
+                  size="xs"
+                  variant="outline"
+                  onClick={() => {
+                    const link = `${window.location.origin}/sign-up?codice=${encodeURIComponent(c.codice)}`;
+                    navigator.clipboard?.writeText(link).then(() => toast.success("Link copiato: invialo allo studio"), () => toast.message(link));
+                  }}
+                  data-testid={`codice-link-${c.codice}`}
+                >
+                  <Link2 className="size-3.5" /> Copia link di registrazione
+                </Button>
+              )}
               {c.attivo ? (
                 <Button size="xs" variant="ghost" className="ml-auto text-rose-700" onClick={() => disattiva.mutate(c.id)} data-testid={`codice-disattiva-${c.codice}`}>Disattiva</Button>
               ) : (

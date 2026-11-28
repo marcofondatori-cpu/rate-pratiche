@@ -258,7 +258,8 @@ async def update_cliente(cliente_id: str, body: ClienteIn, member: dict = Depend
 # ---------- Pratiche ----------
 def _piano(b: PianoIn) -> list[dict]:
     return genera_piano(b.data_prima_scadenza, b.importo_totale, b.numero_rate, b.cadenza_rate,
-                        b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi, b.rata_minima)
+                        b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi, b.rata_minima,
+                        b.rata_costante or getattr(b, "tipo_atto", None) == "Rottamazione quinquies")
 
 
 @router.get("/pratiche/prima-scadenza", response_model=PrimaScadenzaOut)

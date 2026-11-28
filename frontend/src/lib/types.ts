@@ -40,6 +40,7 @@ export interface PianoIn {
   tasso_interessi: number;
   decorrenza_interessi: string | null;
   rata_minima: number;
+  rata_costante: boolean;
 }
 
 export interface RataAnteprima {
@@ -295,6 +296,19 @@ export interface StudioIn {
 
 export interface CheckoutIn {
   origin_url: string;
+  codice?: string | null;
+}
+
+export interface MeseAndamento {
+  mese: string;
+  nuovi_studi: number;
+  pagamenti: number;
+  incassi: number;
+}
+
+export interface AndamentoOut {
+  mesi: MeseAndamento[];
+  incassi_disponibili: boolean;
 }
 
 export interface CheckoutOut {

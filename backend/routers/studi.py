@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_platform, require_role
 from lib.db import raw_db
-from models.schemas import CodiceSconto, CodiceScontoIn, CheckoutIn, CheckoutOut, StatoPagamento, StudioIn, StudioInfo, StudioPiattaforma
+from models.schemas import AndamentoOut, MeseAndamento, CodiceSconto, CodiceScontoIn, CheckoutIn, CheckoutOut, StatoPagamento, StudioIn, StudioInfo, StudioPiattaforma
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -98,8 +98,12 @@ async def checkout(body: CheckoutIn, member: dict = Depends(_admin_proprio_studi
         metadata={"studio_id": studio["id"], "user_id": member["user_id"], "lookup_key": PREZZO},
         subscription_data={"metadata": {"studio_id": studio["id"]}, **_fine_prova(studio)},
         customer_email=member.get("email") or None,
-        allow_promotion_codes=True,  # codici sconto creati dal titolare in "Studi abbonati"
     )
+    promo = await _promo_attivo(body.codice) if body.codice else None
+    if promo:  # link sconto diretto: codice già applicato
+        kwargs["discounts"] = [{"promotion_code": promo}]
+    else:
+        kwargs["allow_promotion_codes"] = True  # codici sconto creati dal titolare in "Studi abbonati"
     try:
         session = await run_in_threadpool(lambda: stripe.checkout.Session.create(**kwargs, managed_payments={"enabled": True}))
     except stripe.error.InvalidRequestError as e:
@@ -121,6 +125,14 @@ def _fine_prova(studio: dict) -> dict:
         return {}
     fine = datetime.fromisoformat(f"{studio['prova_fino']}T23:00:00+00:00")
     return {"trial_end": int(fine.timestamp())} if fine - datetime.now(timezone.utc) > timedelta(hours=49) else {}
+
+
+async def _promo_attivo(codice: str):
+    try:
+        pcs = await run_in_threadpool(lambda: stripe.PromotionCode.list(code=codice, active=True, limit=1).data)
+    except stripe.error.StripeError:
+        return None
+    return pcs[0].id if pcs else None
 
 
 async def _attiva(session_id: str, subscription_id) -> None:
@@ -250,6 +262,37 @@ async def disattiva_codice(codice_id: str, _: dict = Depends(require_platform)):
     except stripe.error.StripeError:
         raise HTTPException(status_code=404, detail="Codice non trovato")
     return _codice_out(pc)
+
+
+@router.get("/piattaforma/andamento", response_model=AndamentoOut)
+async def andamento(_: dict = Depends(require_platform)):
+    """Ultimi 12 mesi: nuovi studi registrati, pagamenti e incassi (fatture Stripe pagate)."""
+    oggi = date.fromisoformat(today_iso())
+    mesi = [(oggi.replace(day=1) - timedelta(days=1)).replace(day=1) for _ in range(1)]
+    inizio = oggi.replace(day=1)
+    elenco = []
+    for i in range(11, -1, -1):
+        m = inizio.month - i
+        y = inizio.year + (m - 1) // 12
+        elenco.append(f"{y:04d}-{(m - 1) % 12 + 1:02d}")
+    dati = {m: {"nuovi_studi": 0, "pagamenti": 0, "incassi": 0.0} for m in elenco}
+    async for s in raw_db.studi.find({"gratuito": {"$ne": True}}, {"_id": 0, "created_at": 1}):
+        k = s.get("created_at").strftime("%Y-%m") if s.get("created_at") else None
+        if k in dati:
+            dati[k]["nuovi_studi"] += 1
+    ok = True
+    t0 = int(datetime.fromisoformat(f"{elenco[0]}-01T00:00:00+00:00").timestamp())
+    try:
+        fatture = await run_in_threadpool(lambda: list(stripe.Invoice.list(status="paid", created={"gte": t0}, limit=100).auto_paging_iter()))
+        for f in fatture:
+            k = datetime.fromtimestamp(f.created, timezone.utc).strftime("%Y-%m")
+            if k in dati and (f.amount_paid or 0) > 0:
+                dati[k]["pagamenti"] += 1
+                dati[k]["incassi"] = round(dati[k]["incassi"] + f.amount_paid / 100, 2)
+    except stripe.error.StripeError:
+        ok = False
+    del mesi
+    return AndamentoOut(mesi=[MeseAndamento(mese=m, **dati[m]) for m in elenco], incassi_disponibili=ok)
 
 
 # ---------- Titolare della piattaforma ----------

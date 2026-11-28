@@ -76,6 +76,7 @@ class PianoIn(BaseModel):
     tasso_interessi: float = Field(default=0, ge=0, le=30)  # % annuo sulle rate successive alla prima
     decorrenza_interessi: Optional[date] = None
     rata_minima: float = Field(default=0, ge=0)  # rottamazione: 100 € → numero rate ridotto d'ufficio
+    rata_costante: bool = False  # rottamazione-quinquies: metodo ADER a rata costante, scadenze a fine mese
 
 
 class RataAnteprima(BaseModel):
@@ -349,6 +350,7 @@ class StudioIn(BaseModel):
 
 class CheckoutIn(BaseModel):
     origin_url: str = Field(pattern=r"^https?://")
+    codice: Optional[str] = Field(default=None, max_length=30, pattern=r"^[A-Za-z0-9_-]*$")  # da link sconto diretto
 
 
 class CheckoutOut(BaseModel):
@@ -393,6 +395,18 @@ class CodiceSconto(BaseModel):
     attivo: bool
     utilizzi: int
     nota: Optional[str] = None
+
+
+class MeseAndamento(BaseModel):
+    mese: str  # YYYY-MM
+    nuovi_studi: int
+    pagamenti: int
+    incassi: float
+
+
+class AndamentoOut(BaseModel):
+    mesi: list[MeseAndamento]
+    incassi_disponibili: bool
 
 
 class StudioPiattaforma(BaseModel):

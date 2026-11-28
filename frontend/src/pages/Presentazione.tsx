@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, BellRing, ChevronDown, CalendarCheck2, Check, FileScan, FileText, Landmark, Lock, ShieldAlert, Users } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import DemoImportazione from "@/components/DemoImportazione";
-import { GIORNI_PROVA, PREZZO_MENSILE, STUDIO_NAME } from "@/lib/studio";
+import { GIORNI_PROVA, PREZZO_MENSILE, STUDIO_NAME, salvaCodiceDaUrl } from "@/lib/studio";
 
 const FUNZIONI = [
   { icon: FileScan, titolo: "Importi l'atto, l'app fa il resto", testo: "Avvisi bonari, cartelle, accoglimenti ADER e rottamazioni in PDF: l'intelligenza artificiale legge importi, date e cartelle; tu controlli e confermi." },
@@ -32,6 +32,7 @@ const RIGHE = [
 ];
 
 export default function Presentazione() {
+  salvaCodiceDaUrl();
   return (
     <div className="min-h-screen bg-background text-slate-900" data-testid="presentazione-page">
       <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/80 backdrop-blur">

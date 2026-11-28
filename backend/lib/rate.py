@@ -89,12 +89,42 @@ def fine_mese(d: date) -> bool:
     return d.day == calendar.monthrange(d.year, d.month)[1]
 
 
+def _piano_rata_costante(prima: date, importo: float, n: int, step: int, tasso: float, decorrenza: date) -> list[dict]:
+    """Metodo ADER della rottamazione-quinquies (verificato su una "Comunicazione delle somme dovute"):
+    rata costante R; ogni rata è R scontata a interesse semplice dalla decorrenza alla sua scadenza
+    (quota capitale = R / (1 + tasso * giorni / 365), interessi = R - quota); la somma delle quote è il debito.
+    Scadenze sempre all'ultimo giorno del mese, anche se festivo (nessuno spostamento al giorno feriale).
+    L'ultima rata assorbe gli arrotondamenti del capitale. Scarto atteso dal piano ufficiale: pochi euro in totale."""
+    r = Decimal(str(tasso or 0)) / 100
+    debito = Decimal(str(importo)).quantize(C, ROUND_HALF_UP)
+    date_ = []
+    for i in range(n):
+        d = prima + relativedelta(months=step * i)
+        if fine_mese(prima):
+            d = d.replace(day=calendar.monthrange(d.year, d.month)[1])
+        date_.append(d)
+    giorni = [max(0, (d - decorrenza).days) for d in date_]
+    fattori = [1 + r * g / 365 for g in giorni]
+    rata = (debito / sum(1 / f for f in fattori)).quantize(C, ROUND_HALF_UP)
+    quote = [(rata / f).quantize(C, ROUND_HALF_UP) for f in fattori]
+    quote[-1] = debito - sum(quote[:-1])
+    piano = []
+    for i, (d, q) in enumerate(zip(date_, quote)):
+        interessi = (rata - q) if i < n - 1 else (q * r * giorni[i] / 365).quantize(C, ROUND_HALF_UP)
+        piano.append({"numero_rata": i + 1, "data_scadenza_nominale": d.isoformat(), "data_scadenza_effettiva": d.isoformat(),
+                      "slittata": False, "quota_capitale": float(q), "interessi": float(interessi), "importo_rata": float(q + interessi)})
+    return piano
+
+
 def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, cadenza: str,
                  a_fine_trimestre: bool = False, tasso_interessi: float = 0.0,
-                 decorrenza_interessi: Optional[date] = None, rata_minima: float = 0) -> list[dict]:
+                 decorrenza_interessi: Optional[date] = None, rata_minima: float = 0, rata_costante: bool = False) -> list[dict]:
     n = 1 if cadenza == "Unica soluzione" else max(1, numero_rate)
     if rata_minima and n > 1:  # rottamazione: rate non inferiori a 100 € → meno rate
         n = max(1, min(n, int(Decimal(str(importo_totale)) // Decimal(str(rata_minima)))))
+    if rata_costante and n > 1:
+        return _piano_rata_costante(prima_scadenza, importo_totale, n, MESI_CADENZA.get(cadenza, 2), tasso_interessi,
+                                    decorrenza_interessi or prima_scadenza)
     step = MESI_CADENZA.get(cadenza, 1)
     totale = Decimal(str(importo_totale)).quantize(C, ROUND_HALF_UP)
     tasso = Decimal(str(tasso_interessi or 0)) / 100

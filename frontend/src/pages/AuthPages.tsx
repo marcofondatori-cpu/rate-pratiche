@@ -1,4 +1,5 @@
 import { SignIn, SignUp } from "@clerk/react";
+import { salvaCodiceDaUrl } from "@/lib/studio";
 import { STUDIO_NAME } from "@/lib/studio";
 import { CalendarCheck2, Landmark, ShieldCheck } from "lucide-react";
 
@@ -49,6 +50,7 @@ export function SignInPage() {
 }
 
 export function SignUpPage() {
+  salvaCodiceDaUrl();
   return (
     <AuthLayout>
       <SignUp routing="path" path="/sign-up" signInUrl="/sign-in" />

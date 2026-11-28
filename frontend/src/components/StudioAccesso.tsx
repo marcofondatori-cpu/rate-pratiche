@@ -11,7 +11,7 @@ import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { CheckoutIn, CheckoutOut, Me, StatoPagamento, StudioIn, StudioInfo } from "@/lib/types";
 
-import { GIORNI_PROVA, PREZZO_TESTO as PREZZO } from "@/lib/studio";
+import { GIORNI_PROVA, PREZZO_TESTO as PREZZO, codiceSalvato } from "@/lib/studio";
 
 function Cornice({ children, testid }: { children: React.ReactNode; testid: string }) {
   return (
@@ -28,7 +28,7 @@ function Cornice({ children, testid }: { children: React.ReactNode; testid: stri
 }
 
 export const vaiAlPagamento = async () => {
-  const r = await apiPost<CheckoutOut>("/abbonamento/checkout", { origin_url: window.location.origin } satisfies CheckoutIn);
+  const r = await apiPost<CheckoutOut>("/abbonamento/checkout", { origin_url: window.location.origin, codice: codiceSalvato() } satisfies CheckoutIn);
   window.location.href = r.checkout_url;
 };
 
@@ -53,6 +53,11 @@ export function NuovoStudio({ me }: { me: Me }) {
       <p className="mt-3 text-sm text-muted-foreground">
         Ricevi uno spazio vuoto e riservato: clienti, pratiche e documenti del tuo studio non sono visibili a nessun altro. Prova gratuita di {GIORNI_PROVA} giorni senza carta, poi {PREZZO}. Disdici quando vuoi.
       </p>
+      {codiceSalvato() && (
+        <p className="mt-4 rounded-md bg-emerald-50 px-3 py-2 text-sm text-emerald-900" data-testid="nuovo-studio-codice">
+          Codice sconto <strong>{codiceSalvato()}</strong>: verrà applicato quando attivi l'abbonamento.
+        </p>
+      )}
       <form
         className="mt-6 space-y-3"
         onSubmit={(e) => {

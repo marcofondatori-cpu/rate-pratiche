@@ -166,6 +166,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
     tasso_interessi: num(atto.tasso_interessi || "0") || 0,
     decorrenza_interessi: atto.decorrenza_interessi || null,
     rata_minima: atto.tipo_atto === "Rottamazione" || atto.tipo_atto === "Rottamazione quinquies" ? 100 : 0,
+    rata_costante: atto.tipo_atto === "Rottamazione quinquies",
   };
   const anteprima = useQuery({
     queryKey: ["anteprima", piano],

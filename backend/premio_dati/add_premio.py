@@ -76,11 +76,18 @@ sintesi = {"vph": (tot["vl"] + tot["vn"]) / (tot["hl"] + tot["hn"] + tot["hu"]),
            "inc": sum(r["costo"] for r in righe) / (tot["vl"] + tot["vn"]), "vph_lab_tot": (tot["vl"] + tot["vn"]) / tot["hl"]}
 r0 = ws.max_row + 2
 ws.cell(r0, 1, "Ore per reparto e mese").font = B
-head(ws, r0 + 1, ["Mese", "Ore laboratorio", "Ore negozio", "Ore ufficio", "Persone laboratorio", "Persone negozio"])
+head(ws, r0 + 1, ["Mese", "Ore laboratorio", "Ore negozio", "Ore ufficio", "Persone laboratorio", "Persone negozio", "Incassi negozio (netto IVA)",
+                  "Vendite per ora negozio", "Vendite totali per ora laboratorio"])
+_ip = os.path.join(D, "incassi_bellagio_due_2026.json")
+INC = {x["mese"]: x["totale_ivato"] / 1.10 for x in json.load(open(_ip))} if os.path.exists(_ip) else {}
+VM = {r[0].value: r[6].value for r in wb["Vendite mensili"].iter_rows(min_row=5, max_row=16) if isinstance(r[6].value, (int, float))}
 for m in range(1, 11):
     pr = [r for r in righe if r["Mese"] == m]
-    ws.append([MESI[m - 1]] + [round(sum(r["ore"] for r in pr if r["rep"] == k), 1) for k in ("Laboratorio", "Negozio", "Ufficio")]
-              + [sum(1 for r in pr if r["rep"] == k and r["ore"]) for k in ("Laboratorio", "Negozio")])
+    hl, hn, hu = (round(sum(r["ore"] for r in pr if r["rep"] == k), 1) for k in ("Laboratorio", "Negozio", "Ufficio"))
+    inc = INC.get(m); vt = VM.get(MESI[m - 1])
+    ws.append([MESI[m - 1], hl, hn, hu] + [sum(1 for r in pr if r["rep"] == k and r["ore"]) for k in ("Laboratorio", "Negozio")]
+              + [round(inc, 2) if inc else None, round(inc / hn, 2) if inc and hn else None, round(vt / hl, 2) if vt and hl else None])
+    for c in (7, 8, 9): ws.cell(ws.max_row, c).number_format = EUR
 ws.column_dimensions["A"].width = 12
 
 # ---------- Simulazione premio

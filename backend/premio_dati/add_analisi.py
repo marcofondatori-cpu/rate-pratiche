@@ -47,8 +47,15 @@ for k in sorted(cont, key=int):
     prev, pm = cur, int(k)
 corr = lambda p: p[2].get("58/05/501", 0) + p[2].get("58/05/502", 0)  # corrispettivi (anche senza glutine)  # noqa: E731
 
+# incassi analitici di cassa per mese (IVA compresa al 10%)
+INC, INC_CAT, VM = {}, {}, {}
+_ip = os.path.join(D, "incassi_bellagio_due_2026.json")
+if os.path.exists(_ip):
+    for x in json.load(open(_ip)):
+        INC[x["mese"]] = round(x["totale_ivato"] / 1.10, 2); INC_CAT[x["mese"]] = {k: round(v / 1.10, 2) for k, v in x["categorie"].items()}
+
 # ---- 1. Fatture emesse
-for n in ("Fatture emesse", "Vendite mensili", "Analisi 3° trimestre", "Grafici"):
+for n in ("Fatture emesse", "Vendite mensili", "Analisi 3° trimestre", "Grafici", "Incassi negozio"):
     if n in wb.sheetnames: del wb[n]
 wf = wb.create_sheet("Fatture emesse")
 head(wf, 1, ["Data", "Mese", "Numero", "Tipo", "Cliente", "Canale", "Imponibile", "IVA", "Totale", "Descrizione"])
@@ -65,9 +72,8 @@ for f in F:
     if f["tipo"] != "TD24": fm[int(f["data"][5:7])][canale(f)] += f["imponibile"]
 wv = wb.create_sheet("Vendite mensili", 1)
 wv["A1"] = "Vendite mese per mese · Bellagio due srl · 2026"; wv["A1"].font = Font(bold=True, size=13)
-wv["A2"] = ("Le forniture alle società del gruppo e ai clienti terzi sono fatturate e quindi note mese per mese (dalle fatture). "
-            "I corrispettivi del negozio (scontrini) sono noti solo per periodo dalle situazioni contabili: per averli mese per mese servono i corrispettivi mensili. "
-            "Le vendite per ora mensili sono complete solo dove c'è il totale del mese (ottobre).")
+wv["A2"] = ("Forniture al gruppo e ai clienti terzi: dalle fatture emesse. Corrispettivi del negozio: dagli incassi analitici di cassa mese per mese "
+            "(totale venduto IVA compresa al 10%, scorporata). Controllo: gen–mar incassi 55.298,70 € contro 55.296,23 € in contabilità.")
 wv["A2"].alignment = Alignment(wrap_text=True); wv.merge_cells("A2:J2"); wv.row_dimensions[2].height = 60
 cols = ["Mese", "Pasticciando srl", "Bellagio srl (3 punti vendita)", "Clienti terzi", "Totale fatturato", "Corrispettivi negozio", "Vendite totali",
         "Ore retribuite", "Vendite per ora", "Costo per ora"]
@@ -76,7 +82,9 @@ for m in range(1, 11):
     g = fm[m]; past = g.get(GRUPPO["PASTICCIANDO S.R.L."], 0)
     bel = sum(v for k, v in g.items() if k.startswith("Bellagio srl")); terzi = g.get("Clienti terzi", 0)
     p = next((p for p in periodi if p[0] == p[1] == m), None)
-    c = round(corr(p) + p[2].get("58/05/010", 0) - terzi, 2) if p else None  # merci c/vendite = fatture a terzi già nel conto
+    if m in INC: c = INC[m]  # incassi analitici di cassa (IVA 10% scorporata)
+    else: c = round(corr(p) + p[2].get("58/05/010", 0) - terzi, 2) if p else None  # merci c/vendite = fatture a terzi già nel conto
+    VM[m] = (round(past + bel + terzi + c, 2) if c is not None else None)
     tot = round(past + bel + terzi + c, 2) if c is not None else None
     wv.append([MESI[m - 1], round(past, 2), round(bel, 2), round(terzi, 2), round(past + bel + terzi, 2), c if c is not None else "per periodo",
                tot if tot is not None else "per periodo", round(ore[m], 2), round(tot / ore[m], 2) if tot else "", round(costo[m] / ore[m], 2)])
@@ -159,7 +167,37 @@ b = BarChart(); b.title = "Ore retribuite al mese (totali e a chiamata)"; b.heig
 b.add_data(Reference(wg, min_col=3, max_col=4, min_row=start, max_row=start + 10), titles_from_data=True)
 b.set_categories(Reference(wg, min_col=1, min_row=start + 1, max_row=start + 10))
 wg.add_chart(b, "G22")
+if INC:
+    sm = start + 15
+    head(wg, sm, ["Mese", "Vendite per ora", "Costo per ora", "Vendite totali", "Incassi negozio"])
+    for m in range(1, 11):
+        wg.append([MESI[m - 1], round(VM[m] / ore[m], 2) if VM.get(m) else None, round(costo[m] / ore[m], 2), VM.get(m), INC.get(m)])
+        for c in (2, 3, 4, 5): wg.cell(wg.max_row, c).number_format = EUR
+    lm = LineChart(); lm.title = "Mese per mese: vendite per ora e costo per ora (€)"; lm.height = 9; lm.width = 18
+    lm.add_data(Reference(wg, min_col=2, max_col=3, min_row=sm, max_row=sm + 10), titles_from_data=True)
+    lm.set_categories(Reference(wg, min_col=1, min_row=sm + 1, max_row=sm + 10))
+    for s_ in lm.series: s_.marker.symbol = "circle"
+    wg.add_chart(lm, "G41")
+    # incassi per categoria
+    wi = wb.create_sheet("Incassi negozio", 4)
+    wi["A1"] = "Incassi del negozio per categoria · netto IVA 10% · 2026 (dal report di cassa 'Vendite per articolo')"; wi["A1"].font = Font(bold=True, size=13)
+    cats = sorted({k for v in INC_CAT.values() for k in v}, key=lambda k: -sum(INC_CAT[m].get(k, 0) for m in INC_CAT))
+    head(wi, 3, ["Categoria"] + [MESI[m - 1] for m in sorted(INC_CAT)] + ["Totale"], 11); wi.column_dimensions["A"].width = 26
+    for k in cats:
+        vals = [INC_CAT[m].get(k, 0) for m in sorted(INC_CAT)]
+        wi.append([k] + vals + [round(sum(vals), 2)])
+    wi.append(["Totale venduto (dopo sconti)"] + [INC[m] for m in sorted(INC)] + [round(sum(INC.values()), 2)])
+    for c in range(1, len(INC) + 3): wi.cell(wi.max_row, c).font = Font(bold=True)
+    for r in wi.iter_rows(min_row=4):
+        for c in r[1:]: c.number_format = '#,##0'
+    wi["A" + str(wi.max_row + 2)] = "Le categorie sono prima degli sconti, il totale venduto dopo gli sconti: per questo la somma delle categorie è un po' più alta."
 wg["A" + str(start + 13)] = "Vendite per ora = vendite della contabilità ÷ ore retribuite dai cedolini. Costo per ora = lordo + TFR + contributi ditta ÷ ore."
 wg.column_dimensions["A"].width = 14
+if VM:
+    wpr = wb["Produttività"]
+    for m in range(1, 13):
+        if VM.get(m) is not None:
+            c = wpr.cell(4 + m, 5, VM[m]); c.fill = PatternFill(fill_type=None); c.number_format = EUR
+    wpr["A2"] = "Vendite nette del mese = forniture fatturate + incassi del negozio (IVA scorporata). Costo azienda = lordo + TFR + contributi ditta."
 wb.save(XL)
 print("ok", len(F), "fatture")

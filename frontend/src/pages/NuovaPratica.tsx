@@ -10,11 +10,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ClienteFields, EMPTY_CLIENTE, normalizeCliente } from "@/components/ClienteFormDialog";
 import FieldSelect from "@/components/FieldSelect";
+import ImportaDocumento from "@/components/ImportaDocumento";
 import PageHeader from "@/components/PageHeader";
 import { apiGet, apiPost, errorMessage } from "@/lib/api";
 import { formatData, formatEuro, giornoSettimana } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
-import type { Cadenza, Cliente, ClienteIn, ClienteListItem, Ente, PianoIn, PraticaDettaglio, PraticaIn, RataAnteprima, TipoAtto } from "@/lib/types";
+import type { Cadenza, Cliente, ClienteIn, ClienteListItem, Ente, ImportazioneOut, PianoIn, PraticaDettaglio, PraticaIn, RataAnteprima, TipoAtto } from "@/lib/types";
 import { CADENZE, ENTI, TIPI_ATTO } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -59,6 +60,38 @@ function Stepper({ step }: { step: number }) {
   );
 }
 
+function ImportBanner({ imp, onRemove }: { imp: ImportazioneOut; onRemove: () => void }) {
+  const tone = { alta: "text-emerald-800", media: "text-amber-800", bassa: "text-rose-800" }[imp.estrazione.confidenza];
+  return (
+    <div className="mb-6 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm" data-testid="import-review-banner">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="font-medium text-sky-950">
+          Dati letti dall'AI da <span className="font-mono" data-testid="import-filename">{imp.documento.filename}</span> — controlla ogni campo prima di salvare.
+        </p>
+        <button type="button" onClick={onRemove} className="text-xs text-sky-800 underline hover:text-sky-950" data-testid="import-remove">
+          Rimuovi documento
+        </button>
+      </div>
+      <p className={cn("mt-1 text-xs", tone)} data-testid="import-confidenza">Affidabilità della lettura: {imp.estrazione.confidenza}</p>
+      {imp.cliente_esistente && (
+        <p className="mt-2 text-sky-900" data-testid="import-cliente-esistente">
+          Cliente già in archivio: <strong>{imp.cliente_esistente.ragione_sociale}</strong> (riconosciuto dal codice fiscale).
+        </p>
+      )}
+      {imp.pratica_duplicata_id && (
+        <p className="mt-2 font-medium text-rose-800" data-testid="import-duplicato">
+          Attenzione: esiste già una pratica con numero atto "{imp.estrazione.pratica.numero_atto}".
+        </p>
+      )}
+      {imp.estrazione.avvisi.length > 0 && (
+        <ul className="mt-2 list-disc space-y-0.5 pl-5 text-amber-900" data-testid="import-avvisi">
+          {imp.estrazione.avvisi.map((a) => <li key={a}>{a}</li>)}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 export default function NuovaPratica() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -67,6 +100,31 @@ export default function NuovaPratica() {
   const [clienteId, setClienteId] = useState(params.get("cliente") ?? "");
   const [nuovo, setNuovo] = useState<ClienteIn>(EMPTY_CLIENTE);
   const [atto, setAtto] = useState<Atto>(EMPTY_ATTO);
+  const [imp, setImp] = useState<ImportazioneOut | null>(null);
+
+  const applyImport = (r: ImportazioneOut) => {
+    const { cliente: c, pratica: p } = r.estrazione;
+    setImp(r);
+    if (r.cliente_esistente) {
+      setMode("esistente");
+      setClienteId(r.cliente_esistente.id);
+    } else {
+      setMode("nuovo");
+      setNuovo({ ...EMPTY_CLIENTE, ragione_sociale: c.ragione_sociale ?? "", codice_fiscale_piva: c.codice_fiscale_piva ?? "", email: c.email ?? "" });
+    }
+    setAtto({
+      tipo_atto: p.tipo_atto ?? "",
+      numero_atto: p.numero_atto ?? "",
+      ente: p.ente ?? "",
+      data_notifica: p.data_notifica ?? "",
+      importo_totale: p.importo_totale != null ? p.importo_totale.toFixed(2).replace(".", ",") : "",
+      numero_rate: String(p.numero_rate ?? 1),
+      cadenza_rate: p.cadenza_rate ?? "Unica soluzione",
+      data_prima_scadenza: p.data_prima_scadenza ?? "",
+      note: p.note ?? "",
+    });
+    setStep(0);
+  };
 
   const clienti = useQuery({ queryKey: ["clienti", ""], queryFn: () => apiGet<ClienteListItem[]>("/clienti") });
   const unica = atto.cadenza_rate === "Unica soluzione";
@@ -98,6 +156,7 @@ export default function NuovaPratica() {
         data_notifica: atto.data_notifica || null,
         stato_pratica: "Attiva",
         note: atto.note.trim() || null,
+        documento_id: imp?.documento.id ?? null,
       };
       return apiPost<PraticaDettaglio>("/pratiche", body);
     },
@@ -137,6 +196,8 @@ export default function NuovaPratica() {
         description="Inserisci l'atto ricevuto: il piano rate viene generato in automatico, con slittamento al primo giorno feriale per sabati, domeniche e festività."
       />
       <div className="max-w-4xl rounded-xl border bg-card p-6 shadow-xs sm:p-8">
+        {step === 0 && !imp && <ImportaDocumento onEstratto={applyImport} />}
+        {imp && <ImportBanner imp={imp} onRemove={() => setImp(null)} />}
         <Stepper step={step} />
 
         {step === 0 && (

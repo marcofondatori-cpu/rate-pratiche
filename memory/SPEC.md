@@ -27,5 +27,12 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - `/clienti` ricerca nome/CF, nuovo cliente; `/clienti/:id` scheda, modifica, pratiche (cambio stato), storico rate.
 - `/pratiche/nuova` wizard 3 step: cliente (esistente o nuovo al volo) → dati atto → anteprima piano (POST /api/pratiche/anteprima) → salva (POST /api/pratiche).
 
+## Importazione documenti con AI (routers/documenti.py, lib/estrazione.py)
+- `/pratiche/nuova` → riquadro "Importa da documento" (PDF, JPG, PNG, WEBP, HEIC; max 15 MB).
+- POST /api/documenti/importa (multipart `file`): salva il file in GridFS (bucket `documenti`, filename = documento id) + metadati in `documenti`; Gemini (gemini-3.1-pro-preview, riserva gemini-2.5-flash, EMERGENT_LLM_KEY) estrae cliente + pratica in JSON. Non crea nulla: restituisce i dati, il cliente esistente (stesso CF) e un'eventuale pratica duplicata (stesso numero_atto).
+- Revisione obbligatoria: il wizard viene precompilato, l'utente controlla i 3 step e salva. Il piano rate viene SEMPRE ricalcolato con la regola dell'app (non si usano le date dell'atto). Se manca la prima scadenza: notifica + 30 gg (cartella + 60 gg), con avviso.
+- POST /api/pratiche accetta `documento_id` → collega il file alla pratica. Scheda cliente: elenco documenti per pratica, apertura in una nuova scheda (GET /api/documenti/{id}/file), "Allega" (POST /api/pratiche/{id}/documenti).
+- Errori: 415 formato non supportato, 413 troppo grande, 502 lettura AI fallita.
+
 ## Seed (backend/seed.py, idempotente)
 4 clienti demo (Rossi Costruzioni S.r.l., Bianchi Mario, Trattoria Da Luigi S.n.c., Verdi Anna), 6 pratiche con date relative a oggi (rate pagate, in ritardo, entro 7 giorni, future). Referenti: "Marco Fondatori", "Giulia Neri".

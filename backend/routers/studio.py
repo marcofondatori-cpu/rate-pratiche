@@ -178,7 +178,7 @@ async def create_pratica(body: PraticaIn):
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     piano = genera_piano(body.data_prima_scadenza, body.importo_totale, body.numero_rate, body.cadenza_rate)
     pratica = Pratica(
-        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate"}),
+        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id"}),
         numero_rate=len(piano),
         data_notifica=body.data_notifica.isoformat() if body.data_notifica else None,
     )
@@ -189,6 +189,9 @@ async def create_pratica(body: PraticaIn):
     ]
     await db.pratiche.insert_one(pratica.model_dump())
     await db.scadenze.insert_many([s.model_dump() for s in scadenze])
+    if body.documento_id:  # allega il documento importato (solo se non già collegato ad altra pratica)
+        await db.documenti.update_one({"id": body.documento_id, "pratica_id": None},
+                                      {"$set": {"pratica_id": pratica.id, "cliente_id": pratica.cliente_id}})
     return PraticaDettaglio(pratica=pratica, scadenze=await _rows([s.model_dump() for s in scadenze]))
 
 

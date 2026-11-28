@@ -1,0 +1,126 @@
+"""Lettura AI (Gemini) di atti fiscali italiani: restituisce i campi per precompilare cliente e pratica."""
+
+import json
+import logging
+import os
+import re
+import uuid
+from datetime import date, timedelta
+from typing import Optional
+
+from emergentintegrations.llm.chat import FileContent, LlmChat, StreamDone, TextDelta, UserMessage
+
+from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione
+
+logger = logging.getLogger(__name__)
+MODELS = ["gemini-3.1-pro-preview", "gemini-2.5-flash"]  # il secondo come riserva se il primo non risponde
+
+SYSTEM = f"""Sei un assistente di uno studio commercialista italiano. Ricevi un atto fiscale (PDF o foto/scansione):
+avviso bonario / comunicazione di irregolarità, cartella di pagamento ADER, comunicazione delle somme dovute di
+rottamazione / definizione agevolata, avviso di accertamento, o altro atto tributario.
+Estrai i dati e rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo, con questa forma:
+{{
+ "cliente": {{"ragione_sociale": str|null, "codice_fiscale_piva": str|null, "email": str|null}},
+ "pratica": {{
+   "tipo_atto": uno di {json.dumps(TIPI_ATTO, ensure_ascii=False)} oppure null,
+   "ente": uno di {json.dumps(ENTI, ensure_ascii=False)} oppure null,
+   "numero_atto": str|null,
+   "data_notifica": "YYYY-MM-DD"|null,
+   "importo_totale": number|null,
+   "numero_rate": int|null,
+   "cadenza_rate": "Unica soluzione"|"Mensile"|"Trimestrale"|null,
+   "data_prima_scadenza": "YYYY-MM-DD"|null,
+   "note": str|null
+ }},
+ "avvisi": [str],
+ "confidenza": "alta"|"media"|"bassa"
+}}
+Regole:
+- ragione_sociale: il contribuente destinatario (persona o società), NON l'ente emittente.
+- codice_fiscale_piva: codice fiscale o partita IVA del contribuente, maiuscolo senza spazi.
+- ente: Agenzia delle Entrate per avvisi bonari/accertamenti; ADER per cartelle e rottamazioni (Agenzia delle Entrate-Riscossione); INPS; "Comune/Tributi Locali" per IMU/TARI ecc.
+- numero_atto: numero della cartella, codice atto / protocollo della comunicazione, o identificativo della definizione.
+- importo_totale: importo complessivo da pagare in euro (numero con il punto decimale, es. 1234.56). Se c'è un piano rate, la somma delle rate.
+- Se l'atto riporta un piano rate, usa numero rate, cadenza e data della prima rata. Rottamazione: rate di solito trimestrali (o la cadenza indicata). Avviso bonario: rate trimestrali se rateizzato.
+- Se non c'è rateizzazione: numero_rate 1 e cadenza "Unica soluzione".
+- Se la data della prima scadenza non è scritta, stimala (avviso bonario: notifica + 30 giorni; cartella: notifica + 60 giorni) e segnalalo in "avvisi".
+- note: breve sintesi in italiano (anni d'imposta, tributi, sanzioni) max 300 caratteri.
+- "avvisi": elenca in italiano ogni dato incerto, illeggibile o stimato. Non inventare: se un dato manca usa null.
+"""
+
+
+def _parse_json(text: str) -> dict:
+    text = text.strip()
+    m = re.search(r"\{.*\}", text, re.S)
+    if not m:
+        raise ValueError("risposta senza JSON")
+    return json.loads(m.group(0))
+
+
+def _clean_date(v) -> Optional[str]:
+    try:
+        return date.fromisoformat(str(v)[:10]).isoformat() if v else None
+    except ValueError:
+        return None
+
+
+def _normalize(raw: dict) -> Estrazione:
+    c = raw.get("cliente") or {}
+    p = raw.get("pratica") or {}
+    avvisi = [str(a) for a in (raw.get("avvisi") or []) if a]
+    tipo = p.get("tipo_atto") if p.get("tipo_atto") in TIPI_ATTO else None
+    ente = p.get("ente") if p.get("ente") in ENTI else None
+    cad = p.get("cadenza_rate") if p.get("cadenza_rate") in ("Unica soluzione", "Mensile", "Trimestrale") else None
+    try:
+        importo = round(float(p["importo_totale"]), 2) if p.get("importo_totale") is not None else None
+    except (TypeError, ValueError):
+        importo = None
+    try:
+        n = int(p["numero_rate"]) if p.get("numero_rate") is not None else None
+    except (TypeError, ValueError):
+        n = None
+    if cad == "Unica soluzione":
+        n = 1
+    notifica = _clean_date(p.get("data_notifica"))
+    prima = _clean_date(p.get("data_prima_scadenza"))
+    if not prima and notifica:
+        giorni = 60 if tipo == "Cartella Esattoriale" else 30
+        prima = (date.fromisoformat(notifica) + timedelta(days=giorni)).isoformat()
+        avvisi.append(f"Data prima scadenza non trovata: stimata a {giorni} giorni dalla notifica, verificala.")
+    cf = re.sub(r"\s+", "", str(c.get("codice_fiscale_piva") or "")).upper() or None
+    return Estrazione(
+        cliente=EstrazioneCliente(ragione_sociale=c.get("ragione_sociale") or None, codice_fiscale_piva=cf,
+                                  email=c.get("email") or None),
+        pratica=EstrazionePratica(tipo_atto=tipo, ente=ente, numero_atto=p.get("numero_atto") or None,
+                                  data_notifica=notifica, importo_totale=importo, numero_rate=n, cadenza_rate=cad,
+                                  data_prima_scadenza=prima, note=(p.get("note") or None)),
+        avvisi=avvisi,
+        confidenza=raw.get("confidenza") if raw.get("confidenza") in ("alta", "media", "bassa") else "media",
+    )
+
+
+async def _ask(model: str, mime: str, b64: str) -> str:
+    chat = LlmChat(api_key=os.environ["EMERGENT_LLM_KEY"], session_id=f"estrazione-{uuid.uuid4()}",
+                   system_message=SYSTEM).with_model("gemini", model)
+    msg = UserMessage(text="Estrai i dati da questo atto e rispondi solo con il JSON richiesto.",
+                      file_contents=[FileContent(mime, b64)])
+    out = []
+    async for ev in chat.stream_message(msg):
+        if isinstance(ev, TextDelta):
+            out.append(ev.content)
+        elif isinstance(ev, StreamDone):
+            if not out and ev.content:
+                out.append(ev.content)
+            break
+    return "".join(out)
+
+
+async def estrai_atto(mime: str, b64: str) -> Estrazione:
+    last: Exception | None = None
+    for model in MODELS:
+        try:
+            return _normalize(_parse_json(await _ask(model, mime, b64)))
+        except Exception as exc:  # prova il modello di riserva
+            logger.warning("estrazione con %s fallita: %s", model, exc)
+            last = exc
+    raise RuntimeError(f"Lettura del documento non riuscita: {last}")

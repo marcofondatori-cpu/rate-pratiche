@@ -28,6 +28,11 @@ INDEXES: dict[str, list[IndexModel]] = {
     "pratiche": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("cliente_id", ASCENDING), ("created_at", DESCENDING)], name="cliente_created"),
+        IndexModel([("numero_atto", ASCENDING)], name="numero_atto"),
+    ],
+    "documenti": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("pratica_id", ASCENDING), ("uploaded_at", DESCENDING)], name="pratica_uploaded"),
     ],
     "scadenze": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),

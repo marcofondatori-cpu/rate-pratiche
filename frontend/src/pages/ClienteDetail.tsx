@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { ArrowLeft, FilePlus2, Mail, Pencil, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import ClienteFormDialog from "@/components/ClienteFormDialog";
+import DocumentiPratica from "@/components/DocumentiPratica";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
@@ -71,6 +72,7 @@ function PraticaCard({ p, scadenze }: { p: Pratica; scadenze: ScadenzaRow[] }) {
           options={STATI_PRATICA.map((s) => ({ value: s, label: `Stato: ${s}` }))}
         />
       </div>
+      <DocumentiPratica praticaId={p.id} />
     </div>
   );
 }

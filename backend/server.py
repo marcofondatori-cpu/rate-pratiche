@@ -20,7 +20,7 @@ except ModuleNotFoundError:  # launched from inside backend/ as `server`
     from clerk_auth import clerk_router  # noqa: E402
 
 from lib.auth import move_retired_roles  # noqa: E402
-from routers import studio, users  # noqa: E402
+from routers import documenti, studio, users  # noqa: E402
 
 
 @asynccontextmanager
@@ -46,6 +46,7 @@ async def root():
 
 api_router.include_router(users.router)
 api_router.include_router(studio.router)
+api_router.include_router(documenti.router)
 
 app.include_router(clerk_router)  # /api/clerk/config and /api/__clerk/*
 app.include_router(api_router)

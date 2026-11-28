@@ -53,6 +53,7 @@ export interface PraticaIn extends PianoIn {
   data_notifica: string | null;
   stato_pratica: StatoPratica;
   note: string | null;
+  documento_id: string | null;
 }
 
 export interface Pratica {
@@ -116,6 +117,49 @@ export interface ClienteDettaglio {
 export interface PraticaDettaglio {
   pratica: Pratica;
   scadenze: ScadenzaRow[];
+}
+
+export interface Documento {
+  id: string;
+  filename: string;
+  mime_type: string;
+  size: number;
+  pratica_id: string | null;
+  cliente_id: string | null;
+  caricato_da: string | null;
+  uploaded_at: string;
+}
+
+export interface EstrazioneCliente {
+  ragione_sociale: string | null;
+  codice_fiscale_piva: string | null;
+  email: string | null;
+}
+
+export interface EstrazionePratica {
+  tipo_atto: TipoAtto | null;
+  ente: Ente | null;
+  numero_atto: string | null;
+  data_notifica: string | null;
+  importo_totale: number | null;
+  numero_rate: number | null;
+  cadenza_rate: Cadenza | null;
+  data_prima_scadenza: string | null;
+  note: string | null;
+}
+
+export interface Estrazione {
+  cliente: EstrazioneCliente;
+  pratica: EstrazionePratica;
+  avvisi: string[];
+  confidenza: "alta" | "media" | "bassa";
+}
+
+export interface ImportazioneOut {
+  documento: Documento;
+  estrazione: Estrazione;
+  cliente_esistente: Cliente | null;
+  pratica_duplicata_id: string | null;
 }
 
 export interface Me {

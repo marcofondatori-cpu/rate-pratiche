@@ -67,6 +67,29 @@ export async function apiDownload(path: string, fallbackName: string): Promise<v
   URL.revokeObjectURL(url);
 }
 
+// Multipart upload (FormData sets its own Content-Type boundary).
+export async function apiUpload<T>(path: string, file: File): Promise<T> {
+  const fd = new FormData();
+  fd.append("file", file);
+  const res = await fetch(`${BASE}${path}`, { method: "POST", headers: await authHeaders(), body: fd });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return (await res.json()) as T;
+}
+
+// Opens an authenticated file (PDF/image) in a new tab.
+export async function apiOpenFile(path: string): Promise<void> {
+  const win = window.open("", "_blank");
+  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+  if (!res.ok) {
+    win?.close();
+    throw new ApiError(res.status, await res.json().catch(() => null));
+  }
+  const url = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = url;
+  else window.location.assign(url);
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
 export function errorMessage(err: unknown, fallback = "Operazione non riuscita"): string {
   if (err instanceof ApiError) {
     const b = err.body as { detail?: unknown } | null;

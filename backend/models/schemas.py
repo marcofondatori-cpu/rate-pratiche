@@ -10,6 +10,8 @@ Cadenza = Literal["Unica soluzione", "Mensile", "Trimestrale"]
 StatoPratica = Literal["Attiva", "Completata", "Decaduta"]
 StatoScadenza = Literal["Da pagare", "Pagata", "In ritardo"]
 Badge = Literal["pagata", "entro_7_giorni", "in_ritardo", "futura"]
+TIPI_ATTO = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
+ENTI = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
 
 
 def _uuid() -> str:
@@ -63,6 +65,7 @@ class PraticaIn(PianoIn):
     data_notifica: Optional[date] = None
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
+    documento_id: Optional[str] = None  # documento importato da allegare alla pratica
 
 
 class Pratica(BaseModel):
@@ -131,6 +134,50 @@ class ClienteDettaglio(BaseModel):
 class PraticaDettaglio(BaseModel):
     pratica: Pratica
     scadenze: list[ScadenzaRow]
+
+
+# ---------- Documenti / importazione AI ----------
+class Documento(BaseModel):
+    id: str = Field(default_factory=_uuid)
+    filename: str
+    mime_type: str
+    size: int
+    pratica_id: Optional[str] = None
+    cliente_id: Optional[str] = None
+    caricato_da: Optional[str] = None
+    uploaded_at: datetime = Field(default_factory=_now)
+
+
+class EstrazioneCliente(BaseModel):
+    ragione_sociale: Optional[str] = None
+    codice_fiscale_piva: Optional[str] = None
+    email: Optional[str] = None
+
+
+class EstrazionePratica(BaseModel):
+    tipo_atto: Optional[TipoAtto] = None
+    ente: Optional[Ente] = None
+    numero_atto: Optional[str] = None
+    data_notifica: Optional[str] = None
+    importo_totale: Optional[float] = None
+    numero_rate: Optional[int] = None
+    cadenza_rate: Optional[Cadenza] = None
+    data_prima_scadenza: Optional[str] = None
+    note: Optional[str] = None
+
+
+class Estrazione(BaseModel):
+    cliente: EstrazioneCliente
+    pratica: EstrazionePratica
+    avvisi: list[str] = []
+    confidenza: Literal["alta", "media", "bassa"] = "media"
+
+
+class ImportazioneOut(BaseModel):
+    documento: Documento
+    estrazione: Estrazione
+    cliente_esistente: Optional[Cliente] = None
+    pratica_duplicata_id: Optional[str] = None
 
 
 # ---------- Utenti ----------

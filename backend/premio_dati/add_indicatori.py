@@ -17,11 +17,11 @@ it = lambda v: f"{v:,.0f}".replace(",", ".")  # noqa: E731
 # categoria del fornitore → gruppo di conti della contabilità
 CAT = [("Energia e gas", ("DUFERCO", "MET ENERGIA"), ("68/05/025", "68/05/035")),
        ("Acqua", ("PUBLIACQUA",), ("68/05/045",)),
-       ("Consulenze e servizi amministrativi", ("ATENA CONSULTING", "ISAQ", "VELLUZZI", "OMNIA"), ("68/05/602", "68/05/355")),
+       ("Consulenze e servizi amministrativi", ("ATENA CONSULTING", "ISAQ", "VELLUZZI", "OMNIA SCRL"), ("68/05/602", "68/05/355")),
        ("Interessi a società del gruppo", ("PISTOIA INVESTIMENTI",), ("88/05/***",)),
        ("Manutenzioni, impianti, vigilanza e altri servizi", ("DUO TECH", "ALTA TENSIONE", "TECNOFRIGO", "SICURITALIA", "MED CARE", "TOP CASH", "MAGI SERVICE",
                                                             "FABBRO", "GRANDI IMPIANTI", "COMPUTER MANIA", "SIAE", "S.I.A.E", "TOO GOOD TO GO", "PAM FORNI",
-                                                            "CREDITO EMILIANO", "STIIP", "SDH"), ()),
+                                                            "CREDITO EMILIANO", "STIIP", "SDH", "OMNIA S.R.L"), ()),
        ("Acquisti di prodotti da Pasticciando srl", ("PASTICCIANDO",), ()),
        ("Materie prime, merci e materiali", (), ("66/**/***",))]
 SERV_CONTI = "68/**/***"
@@ -35,7 +35,7 @@ def categoria(a):
 
 
 wb = openpyxl.load_workbook(XL)
-for n in ("Fatture di acquisto", "Acquisti e contabilità", "Indicatori economici"):
+for n in ("Fatture di acquisto", "Acquisti e contabilità", "Indicatori economici", "Consulenze da verificare"):
     if n in wb.sheetnames: del wb[n]
 A = sorted(json.load(open(os.path.join(D, "acquisti_bellagio_due_2026.json"))), key=lambda a: a["data"])
 for a in A:
@@ -178,6 +178,53 @@ for j, t in enumerate(lett):
     c = wi.cell(endm + 22 + j, 1, t); c.alignment = Alignment(wrap_text=True, vertical="top")
     wi.merge_cells(start_row=endm + 22 + j, start_column=1, end_row=endm + 22 + j, end_column=11); wi.row_dimensions[endm + 22 + j].height = 18 if j == 0 else 34
     if j == 0: c.font = B
+# correzione magazzino (celle gialle): costo materie = acquisti + rimanenze iniziali − rimanenze finali
+YEL = PatternFill("solid", fgColor="FFF4CC")
+rm0 = endm + 27
+wi.cell(rm0, 1, "Correzione con le rimanenze di magazzino (gen–ott)").font = B
+lab = [("Rimanenze iniziali al 01/01/2026", None), ("Rimanenze finali al 31/10/2026", None), ("Acquisti di materie e merci (contabilità)", round(ta, 2)),
+       ("Costo delle materie consumate", f"=C{rm0+3}+C{rm0+1}-C{rm0+2}"), ("Vendite", round(tv, 2)), ("Servizi, affitti e altri costi", round(to, 2)),
+       ("Valore aggiunto corretto", f"=C{rm0+5}-C{rm0+4}-C{rm0+6}"), ("Margine lordo % corretto", f"=(C{rm0+5}-C{rm0+4})/C{rm0+5}"),
+       ("Ore retribuite", round(th, 1)), ("Valore aggiunto per ora corretto", f"=C{rm0+7}/C{rm0+9}"), ("Costo del personale per ora", round(tc / th, 2)),
+       ("Valore aggiunto / costo del personale corretto", f"=C{rm0+7}/{round(tc, 2)}")]
+for j, (t, v) in enumerate(lab, start=1):
+    wi.cell(rm0 + j, 1, t); c = wi.cell(rm0 + j, 3, v)
+    c.number_format = PCT if "%" in t else ("0.00" if "/ costo" in t else ("#,##0" if t == "Ore retribuite" else ('#,##0.00 €' if "per ora" in t else EUR)))
+    if j <= 2: c.fill = YEL
+wi.cell(rm0 + 14, 1, "Finché le celle gialle sono vuote, il valore corretto coincide con quello senza magazzino.").font = Font(italic=True)
+
+# consulenze da verificare
+wc = wb.create_sheet("Consulenze da verificare", 5)
+wc["A1"] = "Fatture di consulenza e servizi professionali da verificare con la contabilità · gen–ott 2026"; wc["A1"].font = Font(bold=True, size=13)
+wc["A2"] = ("In contabilità al 31/10 il conto 'Consulenze fiscali/contabilità' vale 4.800,00 € (zero al 31/03 e al 30/06, 800,00 € al 30/09). "
+            "Le fatture Atena n. 41, 52 e 96 sommano esattamente 4.800,00 €: sono quelle che risultano registrate. Le altre non risultano nei conti di consulenza.")
+wc["A2"].alignment = Alignment(wrap_text=True); wc.merge_cells("A2:H2"); wc.row_dimensions[2].height = 45
+hh = ["Data", "Numero", "Fornitore", "Imponibile", "Totale fattura", "Contenuto", "Stato in contabilità", "Cosa verificare"]
+for i, c in enumerate(hh, 1):
+    x = wc.cell(4, i, c); x.fill = NAVY; x.font = WH
+REG = {("ATENA", "41"), ("ATENA", "52"), ("ATENA", "96")}
+cons = [a for a in A if a["cat"] == "Consulenze e servizi amministrativi" and a["data"][:4] == "2026" and 1 <= a["mese"] <= 10]
+non_reg = 0
+for a in cons:
+    reg = any(k in a["fornitore"].upper() and a["numero"] == n for k, n in REG)
+    if "ATENA" in a["fornitore"].upper():
+        stato = "Registrata (consulenze fiscali)" if reg else "NON risulta nel conto consulenze"
+        cosa = "" if reg else "Verificare se è registrata in un altro conto o se manca la registrazione"
+    elif "ISAQ" in a["fornitore"].upper():
+        stato = "Da verificare"; cosa = "Convenzione sicurezza: il conto formazione è fermo a 524,45 € dal 30/06, controllare dove è registrata"
+    elif "OMNIA" in a["fornitore"].upper():
+        stato = "NON risulta (formazione invariata a 524,45 €)"; cosa = "Corso di aggiornamento celiachia di ottobre: registrare in formazione"
+    else:
+        stato = "NON risulta nel conto consulenze"; cosa = "Prestazione professionale tecnica: verificare il conto (consulenze tecniche o costo pluriennale)"
+    if not reg: non_reg += a["netto"]
+    wc.append([a["data"], a["numero"], a["fornitore"][:40], a["netto"], a["totale"], (a["descrizione"] or a["causale"] or "")[:60], stato, cosa])
+    for c in (4, 5): wc.cell(wc.max_row, c).number_format = '#,##0.00 €'
+wc.append(["", "", "Totale non registrato nel conto consulenze", round(non_reg, 2)]); wc.cell(wc.max_row, 4).number_format = '#,##0.00 €'
+for c in range(1, 9): wc.cell(wc.max_row, c).font = B
+for col, w in zip("ABCDEFGH", (11, 10, 34, 13, 13, 40, 34, 60)): wc.column_dimensions[col].width = w
+for r in wc.iter_rows(min_row=5):
+    for c in r: c.alignment = Alignment(wrap_text=True, vertical="top")
+print("consulenze non registrate", round(non_reg, 2), len(cons))
 wb.save(XL)
 print(json.dumps({"vendite": round(tv, 2), "acquisti": round(ta, 2), "altri": round(to, 2), "va": round(va_tot, 2), "ore": round(th, 1), "costo_pers": round(tc, 2),
                   "va_ora": round(va_tot / th, 2), "cp_ora": round(tc / th, 2), "va_cp": round(va_tot / tc, 3), "fatt_tot": round(tot_f, 2), "cont_tot": round(tot_c, 2),

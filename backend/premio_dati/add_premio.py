@@ -116,10 +116,19 @@ ri = 14
 wp.cell(ri, 1, "Indicatori aziendali").font = B
 head(wp, ri + 1, ["Indicatore", "Peso", "Migliore se", "Soglia (0%)", "Obiettivo (100%)", "Risultato 2026", "Raggiungimento", "Quota"], 16)
 wp.column_dimensions["A"].width = 46
-ind = [("Vendite per ora lavorata (totale)", 0.30, "più alto", 30.0, 33.0, sintesi["vph"], EUR),
-       ("Vendite del negozio per ora del negozio", 0.30, "più alto", 45.0, 52.0, sintesi["vph_neg"], EUR),
-       ("Vendite totali per ora del laboratorio (produce per negozio e forniture)", 0.20, "più alto", 52.0, 58.0, sintesi["vph_lab_tot"], EUR),
-       ("Incidenza del costo del personale sulle vendite", 0.20, "più basso", 0.52, 0.46, sintesi["inc"], PCT)]
+_cc = json.load(open(os.path.join(D, "contabilita_completa_bellagio_due_2026.json")))["10"]
+_n = lambda a: num(_cc.get(a, ["", ""])[1])  # noqa: E731
+VA = _n("58/**/***") + _n("64/**/***") - _n("66/**/***") - _n("68/**/***") - _n("70/**/***") - _n("84/**/***")
+sintesi["va_ora"] = VA / (tot["hl"] + tot["hn"] + tot["hu"])
+IND_PRIMA = [("Vendite per ora lavorata (totale)", 0.30, "più alto", 30.0, 33.0, sintesi["vph"], EUR),
+             ("Vendite del negozio per ora del negozio", 0.30, "più alto", 45.0, 52.0, sintesi["vph_neg"], EUR),
+             ("Vendite totali per ora del laboratorio (produce per negozio e forniture)", 0.20, "più alto", 52.0, 58.0, sintesi["vph_lab_tot"], EUR),
+             ("Incidenza del costo del personale sulle vendite", 0.20, "più basso", 0.52, 0.46, sintesi["inc"], PCT)]
+ind = [("Valore aggiunto per ora lavorata", 0.30, "più alto", 11.0, 15.5, sintesi["va_ora"], EUR),
+       ("Vendite per ora lavorata (totale)", 0.20, "più alto", 30.0, 33.0, sintesi["vph"], EUR),
+       ("Vendite del negozio per ora del negozio", 0.20, "più alto", 45.0, 52.0, sintesi["vph_neg"], EUR),
+       ("Vendite totali per ora del laboratorio (produce per negozio e forniture)", 0.15, "più alto", 52.0, 58.0, sintesi["vph_lab_tot"], EUR),
+       ("Incidenza del costo del personale sulle vendite", 0.15, "più basso", 0.52, 0.46, sintesi["inc"], PCT)]
 for j, (n, w, dirz, s, o, res, f) in enumerate(ind):
     r = ri + 2 + j
     wp.append([]) if False else None
@@ -133,7 +142,7 @@ wp.cell(rq, 1, "Quota aziendale raggiunta (somma pesata, massimo 120%)").font = 
 wp.cell(rq, 2, f"=SUM(B{ri+2}:B{rq-1})").number_format = "0%"
 wp.cell(rq, 8, f"=MIN(1.2,SUM(H{ri+2}:H{rq-1}))").number_format = PCT; wp.cell(rq, 8).font = B
 quota = f"$H${rq}"
-note(wp, f"A{rq+1}", "Raggiungimento: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120%. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
+note(wp, f"A{rq+1}", "Valore aggiunto per ora: obiettivo 15,50 €, circa il costo del personale per ora, cioè il punto in cui il lavoro ripaga il proprio costo. Raggiungimento: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120%. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
 
 # premi per dipendente
 rd = rq + 3
@@ -168,6 +177,8 @@ def ragg(s, o, res, dirz):
     x = (s - res) / (s - o) if dirz == "più basso" else (res - s) / (o - s)
     return max(0, min(1.2, x))
 q = min(1.2, sum(w * ragg(s, o, res, dz) for (_, w, dz, s, o, res, _) in ind))
+q_prima = min(1.2, sum(w * ragg(s, o, res, dz) for (_, w, dz, s, o, res, _) in IND_PRIMA))
+print("quota prima", round(q_prima, 4), "quota con valore aggiunto", round(q, 4), "va_ora", round(sintesi["va_ora"], 2))
 tot_l = sum(0 if (dip.get(cf) and dip[cf][9].value and dip[cf][9].value.month <= 10) else min(5000, 1000 * q * min(1, p["ore"] / 1720)) for cf, p in per_cf.items())
 print(json.dumps({k: round(v, 4) for k, v in sintesi.items()}), "quota", round(q, 4), "monte premi", round(tot_l, 2),
       "costo denaro", round(tot_l * 1.278, 2), "netto denaro", round(tot_l * (1 - .0949) * .99, 2))

@@ -2,8 +2,10 @@ import os
 import re
 from datetime import datetime, timezone
 from html import escape
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import FileResponse
 from pymongo import ReturnDocument
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
@@ -37,6 +39,27 @@ def _vede_premio(m: dict) -> bool:
     if (m.get("studio") or {}).get("id") != STUDIO_FONDATORE or m.get("role") not in ("admin", "collaboratore", "collaboratore_limitato", "consultazione"):
         return False
     return m.get("role") == "admin" or bool(m.get("premio"))
+
+
+PREMIO_DATI = Path(__file__).resolve().parent.parent / "premio_dati"
+
+
+@router.get("/premio/file", response_model=list[str])
+async def premio_file(member: dict = Depends(current_member)):
+    """Elaborazioni per il futuro programma del premio (es. dipendenti e costo dai cedolini): solo chi vede il premio."""
+    if not _vede_premio(member):
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    return sorted(p.name for p in PREMIO_DATI.glob("*.xlsx"))
+
+
+@router.get("/premio/file/{nome}")
+async def premio_file_scarica(nome: str, member: dict = Depends(current_member)):
+    if not _vede_premio(member):
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    path = PREMIO_DATI / nome
+    if "/" in nome or ".." in nome or not nome.endswith(".xlsx") or not path.is_file():
+        raise HTTPException(status_code=404, detail="File non trovato")
+    return FileResponse(path, filename=nome, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
 
 
 def _mine(admin: dict) -> dict:

@@ -1,7 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Award, CalendarClock, Download, ExternalLink } from "lucide-react";
-import { apiBlobUrl, apiGet } from "@/lib/api";
+import { toast } from "sonner";
+import { apiBlobUrl, apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
 import type { DecadenzaItem, LogoInfo, Me, Riepilogo } from "@/lib/types";
 
@@ -43,6 +44,37 @@ function ModelliPremio() {
           >
             <Download className="size-3.5" /> {m.nome}
           </a>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Elaborazioni riservate (dati dei dipendenti): scaricabili solo dopo l'accesso, da chi vede il premio. */
+function ElaborazioniPremio() {
+  const files = useQuery({ queryKey: ["premio-file"], queryFn: () => apiGet<string[]>("/premio/file") });
+  if (!files.data?.length) return null;
+  const scarica = async (nome: string) => {
+    try {
+      await apiDownload(`/premio/file/${encodeURIComponent(nome)}`, nome);
+    } catch (e) {
+      toast.error(errorMessage(e, "Download non riuscito"));
+    }
+  };
+  return (
+    <div className="mt-4" data-testid="premio-elaborazioni">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Dati elaborati (riservati)</p>
+      <div className="mt-1.5 flex flex-col gap-1">
+        {files.data.map((nome) => (
+          <button
+            key={nome}
+            type="button"
+            onClick={() => scarica(nome)}
+            className="inline-flex items-center gap-1 text-left text-xs font-medium text-emerald-800 transition-colors duration-150 hover:text-emerald-950 hover:underline"
+            data-testid={`premio-elaborazione-${nome.replace(/\W+/g, "-").toLowerCase()}`}
+          >
+            <Download className="size-3.5" /> {nome.replace(/_/g, " ").replace(".xlsx", "")}
+          </button>
         ))}
       </div>
     </div>
@@ -170,6 +202,7 @@ export default function Procedure() {
             <p className="mt-1 text-sm text-muted-foreground">Procedura in preparazione: comparirà qui appena l'applicazione sarà pubblicata.</p>
             <SocietaPremio />
             <ModelliPremio />
+            <ElaborazioniPremio />
             <span className="mt-4 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">In preparazione</span>
           </div>
         )}

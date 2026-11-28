@@ -49,6 +49,12 @@ Ogni indicatore si calcola per società, per reparto/punto vendita e per periodo
 ## Modelli Excel di importazione
 Pronti nello Scadenziario (pagina "Scegli la procedura" → tessera del premio) e in `frontend/public/modelli-premio/`: `modello_dipendenti.xlsx`, `modello_ricavi.xlsx`, `modello_orari_settimanali.xlsx`, `modello_vendite.xlsx`. Ogni file ha il foglio "Dati" con righe di ESEMPIO e il foglio "Istruzioni" con il significato di ogni colonna; il nuovo programma deve importare esattamente queste colonne. Collegamento tra i file: Società + Matricola.
 
+## Dati reali già elaborati: Bellagio due srl
+- Dai cedolini TeamSystem (PDF "STCED", 2026: gennaio, febbraio, aprile, giugno, agosto; mancano marzo, maggio, luglio) è stato creato `Bellagio_due_srl_dipendenti_e_costo_2026.xlsx` (scaricabile dallo Scadenziario, tessera del premio, solo dopo l'accesso): 13 dipendenti, 49 cedolini.
+- Fogli: "Costo per società" (riepilogo mensile: dipendenti pagati, ore retribuite, lordo, TFR, contributi ditta, costo azienda, costo per ora), "Dipendenti" (formato del modello di importazione), "Costo mensile" (una riga per dipendente e mese).
+- Costo azienda = totale lordo + TFR del mese + contributi a carico ditta (INPS+INAIL) dal riepilogo contributi (da inserire: colonna gialla).
+- Il nuovo programma deve importare direttamente i PDF dei cedolini TeamSystem: un cedolino per pagina, il file contiene due copie identiche (tenerne una), i cedolini lunghi proseguono su più fogli (totali sull'ultimo), la chiave del dipendente è il codice fiscale (la matricola cambia nelle riassunzioni, es. lavoratori a chiamata).
+
 ## Accessi (login separato, email e password, niente registrazione libera)
 - **Studio (amministratore e collaboratori)**: vede tutte le società, configura accordi, obiettivi, parametri fiscali, calcola, approva, esporta.
 - **Responsabile di società**: vede solo la propria società (o il proprio reparto); inserisce risultati degli obiettivi, valutazioni individuali, presenze/assenze; non vede le altre società né i parametri dello studio.

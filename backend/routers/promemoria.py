@@ -15,7 +15,8 @@ from lib.auth import require_role, require_staff
 from lib.dates import today_iso
 from lib.db import db
 from lib.promemoria import esegui_promemoria
-from models.schemas import EsitoPromemoria, Referente, ReferenteIn
+from lib.google import CAL_NOME, calendar_attivo, sincronizza_calendario
+from models.schemas import EsitoPromemoria, Referente, ReferenteIn, StatoCalendario
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -99,3 +100,35 @@ async def cron_promemoria(request: Request):
         return {"status": "duplicate"}
     _bg(_run_daily(day))
     return {"status": "accepted"}
+
+
+# ---------- Google Calendar ----------
+@router.get("/calendario/google", response_model=StatoCalendario)
+async def stato_calendario(_: dict = Depends(require_staff)):
+    cfg = await db.impostazioni.find_one({"key": "gcal"}, {"_id": 0}) or {}
+    u = cfg.get("ultima_sync") or {}
+    return StatoCalendario(collegato=calendar_attivo(), calendario=CAL_NOME, in_corso=bool(_sync_in_corso),
+                           ultima_sync=u.get("at"), creati=u.get("creati", 0), aggiornati=u.get("aggiornati", 0), errori=u.get("errori", 0))
+
+
+_sync_in_corso: set = set()
+
+
+async def _sync_bg() -> None:
+    _sync_in_corso.add(1)
+    try:
+        await sincronizza_calendario()
+    except Exception:
+        logger.exception("sincronizzazione Google Calendar fallita")
+    finally:
+        _sync_in_corso.clear()
+
+
+@router.post("/calendario/google/sincronizza", response_model=StatoCalendario, status_code=202)
+async def avvia_sync_calendario(member: dict = Depends(require_staff)):
+    if not calendar_attivo():
+        raise HTTPException(status_code=409, detail="Google Calendar non collegato")
+    if not _sync_in_corso:
+        _bg(_sync_bg())
+    _sync_in_corso.add(1)
+    return await stato_calendario(member)

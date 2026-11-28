@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import PageHeader from "@/components/PageHeader";
+import GoogleCalendarSync from "@/components/GoogleCalendarSync";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiGet } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
@@ -56,6 +57,8 @@ export default function Calendario() {
         title="Calendario scadenze"
         description="Vista mensile: più è scuro il giorno, più rate scadono. Clicca un giorno per vederne l'elenco e segnare i pagamenti."
       />
+
+      <div className="mb-4"><GoogleCalendarSync /></div>
 
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="flex items-center gap-1">

@@ -96,6 +96,12 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Frontend lib/importa.ts importaDocumento(file): upload + polling ogni 2,5 s (max 9 min), usato da ImportaDocumento e ImportaCoda.
 - Motivo: l'accoglimento ADER con 84 rate richiede ~95 s di lettura; la richiesta sincrona veniva chiusa dal proxy prima della risposta.
 
+## Account Google dello studio (Emergent connectors)
+- backend/.env: GMAIL_CONNECTION_ID (marco.fondatori@gmail.com), GCAL_CONNECTION_ID. lib/google.py: token da /connectors/v2/access-token con EMERGENT_LLM_KEY (solo in memoria), gmail_send (MIME con allegati, From "Atena Consulting srl <gmail>", Reply-To referente), sincronizza_calendario.
+- Invio piano al cliente: se Gmail collegato parte dal Gmail dello studio con il PDF ALLEGATO (niente link); anteprima mostra "Da". Promemoria automatici ai clienti: dal Gmail. Digest interni referenti/admin: restano sull'email dell'app.
+- Report automatico: nel cron delle 8:00 del giorno 1 → email agli admin (dal Gmail) con report_{mese chiuso}.pdf + report_{mese nuovo}.pdf; idempotente (collection report_inviati).
+- Google Calendar: calendario dedicato "Rate clienti · Atena Consulting" (creato alla prima sync, id in impostazioni key gcal). Un evento di un giorno per rata: "CLIENTE · rata n/N · € importo" (rosso), pagate "✓ PAGATA · …" (verde). scadenze.gcal_event_id/gcal_hash: aggiorna solo se cambia. Sync ogni mattina col cron + pulsante "Aggiorna Google Calendar" nel Calendario (GET /api/calendario/google, POST /api/calendario/google/sincronizza 202, 409 se non collegato).
+
 ## Allegati collegati: cartelle e ricevute
 - Documento.cartella_numero / Documento.scadenza_id. POST /api/pratiche/{id}/documenti accetta i campi form opzionali cartella_numero (deve essere nell'elenco cartelle della pratica, altrimenti 422) e scadenza_id (rata della pratica, altrimenti 422).
 - Card pratica → Cartelle comprese: graffetta per allegare il PDF della singola cartella; il numero diventa un link che apre il PDF.

@@ -20,6 +20,7 @@ from lib.auth import require_role, require_staff
 from lib.dates import today_iso
 from lib.db import db
 from lib.email import EmailPaused, send_email
+from lib.google import ConnectorError, gmail_attivo, gmail_indirizzo, gmail_send
 from models.schemas import InvioAnteprimaOut, InvioPianoIn, InvioPianoOut, LogoInfo
 from routers.studio import _rows
 
@@ -231,7 +232,13 @@ async def invio_anteprima(cliente_id: str, pratica_id: Optional[str] = None, sol
     if not c:
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     pratica = await db.pratiche.find_one({"id": pratica_id, "cliente_id": cliente_id}, P) if pratica_id else None
-    return InvioAnteprimaOut(destinatario=c.get("email"), risposte_a=await _referente_email(c), referente=c.get("referente_studio"),
+    mittente = None
+    if gmail_attivo():
+        try:
+            mittente = await gmail_indirizzo()
+        except ConnectorError:
+            mittente = None
+    return InvioAnteprimaOut(mittente=mittente, destinatario=c.get("email"), risposte_a=await _referente_email(c), referente=c.get("referente_studio"),
                              oggetto=f"{STUDIO} · {'Rate da pagare' if solo_da_pagare else 'Piano di rateizzazione'}",
                              messaggio=_messaggio_default(c, solo_da_pagare, pratica))
 
@@ -246,7 +253,23 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
         raise HTTPException(status_code=422, detail="Il cliente non ha un indirizzo email: aggiungilo con Modifica")
     if body.pratica_id and not await db.pratiche.find_one({"id": body.pratica_id, "cliente_id": cliente_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Pratica non trovata")
-    await build_pdf(cliente_id, body.pratica_id, body.solo_da_pagare)  # verifica che il PDF si generi
+    pdf, nome_pdf = await build_pdf(cliente_id, body.pratica_id, body.solo_da_pagare)
+    reply = await _referente_email(c)
+    testo = "".join(f"<p style='margin:0 0 12px'>{escape(par).replace(chr(10), '<br>')}</p>" for par in body.messaggio.strip().split("\n\n"))
+    oggetto = f"{STUDIO} · {'Rate da pagare' if body.solo_da_pagare else 'Piano di rateizzazione'}"
+    pr = await db.pratiche.find_one({"id": body.pratica_id}, P) if body.pratica_id else None
+    desc = ("Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
+    if gmail_attivo():  # invio dal Gmail dello studio con il PDF allegato
+        html = (f'<div style="font-family:Arial,sans-serif;color:#0F2942;font-size:14px">{testo}'
+                f'<p style="font-size:12px;color:#64748B">In allegato: {escape(nome_pdf)}</p></div>')
+        try:
+            await gmail_send(to=to, subject=oggetto, html=html, reply_to=reply, attachments=[(nome_pdf, pdf, "application/pdf")])
+        except ConnectorError as e:
+            raise HTTPException(status_code=503, detail=f"Invio da Gmail non riuscito: ricollega Gmail nella chat ({e.code})")
+        await db.invii_email.insert_one({"cliente_id": cliente_id, "pratica_id": body.pratica_id, "to": to, "reply_to": reply,
+                                         "tipo": "piano", "descrizione": f"{desc} (PDF allegato, da Gmail)", "inviato_da": member.get("email"),
+                                         "solo_da_pagare": body.solo_da_pagare, "inviato_at": datetime.now(timezone.utc)})
+        return InvioPianoOut(inviato_a=to, risposte_a=reply, link_valido_fino=None, allegato=True)
     origin = (request.headers.get("origin") or "").rstrip("/")
     if not origin.startswith("https://"):
         raise HTTPException(status_code=422, detail="Invio disponibile solo dall'app pubblicata in https")
@@ -255,23 +278,18 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
     await db.pdf_link.insert_one({"token": token, "cliente_id": cliente_id, "pratica_id": body.pratica_id,
                                   "solo_da_pagare": body.solo_da_pagare, "scade_at": scade, "creato_da": member.get("email")})
     link = f"{origin}/api/pubblico/piano/{token}"
-    reply = await _referente_email(c)
-    testo = "".join(f"<p style='margin:0 0 12px'>{escape(par).replace(chr(10), '<br>')}</p>" for par in body.messaggio.strip().split("\n\n"))
     html = (f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0F2942;font-size:14px">'
             f'{testo}'
             f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Scarica il piano (PDF)</a></p>'
             f'<p style="font-size:12px;color:#64748B">Il collegamento resta valido fino al {scade.strftime("%d/%m/%Y")}.</p>'
             f'<p style="font-size:12px;color:#64748B">Inviato da {escape(STUDIO)}. Non chiediamo mai password o dati di pagamento via email.</p>'
             f'</td></tr></table>')
-    oggetto = f"{STUDIO} · {'Rate da pagare' if body.solo_da_pagare else 'Piano di rateizzazione'}"
     try:
         await send_email(to=to, subject=oggetto, html=html, reply_to=reply)
     except EmailPaused:
         raise HTTPException(status_code=503, detail="Invio email sospeso: crediti Emergent insufficienti o integrazione disattivata")
     except Exception:
         raise HTTPException(status_code=502, detail="Invio email non riuscito, riprova più tardi")
-    pr = await db.pratiche.find_one({"id": body.pratica_id}, P) if body.pratica_id else None
-    desc = ("Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
     await db.invii_email.insert_one({"cliente_id": cliente_id, "pratica_id": body.pratica_id, "to": to, "reply_to": reply,
                                      "tipo": "piano", "descrizione": desc,
                                      "solo_da_pagare": body.solo_da_pagare, "inviato_da": member.get("email"),
@@ -293,6 +311,11 @@ async def piano_pubblico(token: str):
 # ---------- Report mensile dello studio ----------
 @router.get("/report/mensile.pdf", dependencies=[Depends(require_staff)])
 async def report_mensile(mese: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])$")):
+    return Response(content=await build_report(mese), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="report_{mese}.pdf"'})
+
+
+async def build_report(mese: str) -> bytes:
     y, m = map(int, mese.split("-"))
     inizio = f"{mese}-01"
     fine = (date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)).isoformat()
@@ -346,5 +369,4 @@ async def report_mensile(mese: str = Query(..., pattern=r"^\d{4}-(0[1-9]|1[0-2])
     buf = io.BytesIO()
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
                       title=f"Report {mese}", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
-    return Response(content=buf.getvalue(), media_type="application/pdf",
-                    headers={"Content-Disposition": f'attachment; filename="report_{mese}.pdf"'})
+    return buf.getvalue()

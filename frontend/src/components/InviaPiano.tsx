@@ -24,7 +24,7 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
     mutationFn: () => apiPost<InvioPianoOut>(`/clienti/${clienteId}/invia-piano`, { pratica_id: praticaId, solo_da_pagare: solo, messaggio } satisfies InvioPianoIn),
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["invii", clienteId] });
-      toast.success(`Email inviata a ${r.inviato_a} · link valido fino al ${formatData(r.link_valido_fino)}`);
+      toast.success(r.allegato ? `Email inviata a ${r.inviato_a} con il PDF allegato` : `Email inviata a ${r.inviato_a} · link valido fino al ${formatData(r.link_valido_fino)}`);
       onClose();
     },
     onError: (e) => toast.error(errorMessage(e)),
@@ -47,6 +47,10 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
         />
       </div>
       <div className="grid gap-2 rounded-lg border bg-muted/60 p-3 text-sm sm:grid-cols-2" data-testid="invio-riepilogo">
+        <div className="sm:col-span-2">
+          <p className="text-xs text-muted-foreground">Da</p>
+          <p className="font-medium" data-testid="invio-mittente">{a ? a.mittente ?? "Email dell'app (Gmail non collegato)" : "…"}</p>
+        </div>
         <div>
           <p className="text-xs text-muted-foreground">A</p>
           <p className="font-medium" data-testid="invio-destinatario">{a ? a.destinatario ?? "Email del cliente mancante" : "…"}</p>
@@ -65,7 +69,7 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
       <div className="space-y-1.5">
         <Label htmlFor="invio-testo">Messaggio</Label>
         <Textarea id="invio-testo" rows={8} maxLength={2000} value={messaggio} onChange={(e) => setTesto(e.target.value)} data-testid="invio-messaggio" />
-        <p className="text-xs text-muted-foreground">Sotto il messaggio l'email contiene il pulsante "Scarica il piano (PDF)", valido 30 giorni.</p>
+        <p className="text-xs text-muted-foreground">{a?.mittente ? "Il PDF del piano viene allegato all'email." : 'Sotto il messaggio l\'email contiene il pulsante "Scarica il piano (PDF)", valido 30 giorni.'}</p>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} data-testid="invio-annulla">Annulla</Button>

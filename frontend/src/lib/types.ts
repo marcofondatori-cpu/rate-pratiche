@@ -322,6 +322,7 @@ export interface CartelleIn {
 }
 
 export interface InvioAnteprimaOut {
+  mittente: string | null;
   destinatario: string | null;
   risposte_a: string | null;
   referente: string | null;
@@ -338,7 +339,8 @@ export interface InvioPianoIn {
 export interface InvioPianoOut {
   inviato_a: string;
   risposte_a: string | null;
-  link_valido_fino: string;
+  link_valido_fino: string | null;
+  allegato: boolean;
 }
 
 export interface PromemoriaClienteIn {
@@ -359,4 +361,14 @@ export interface ImportJob {
   stato: "in_corso" | "completato" | "errore";
   risultato: ImportazioneOut | null;
   errore: string | null;
+}
+
+export interface StatoCalendario {
+  collegato: boolean;
+  calendario: string;
+  in_corso: boolean;
+  ultima_sync: string | null;
+  creati: number;
+  aggiornati: number;
+  errori: number;
 }

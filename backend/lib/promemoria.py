@@ -3,6 +3,8 @@ agli amministratori un riepilogo di tutto lo studio. Template solo lato server, 
 
 import logging
 import os
+
+from lib.google import calendar_attivo, gmail_attivo, gmail_send, sincronizza_calendario
 from datetime import date, datetime, timedelta, timezone
 from html import escape
 
@@ -132,8 +134,12 @@ async def promemoria_clienti(oggi: str) -> tuple[list[str], list[str]]:
                 f"</td></tr></table>")
         prima = _it(rate[0]["data_scadenza_effettiva"])
         try:
-            await send_email(to=c["email"], subject=f"{studio} · Promemoria rata in scadenza il {prima}", html=html,
-                             reply_to=(ref or {}).get("email") or None)
+            if gmail_attivo():
+                await gmail_send(to=c["email"], subject=f"{studio} · Promemoria rata in scadenza il {prima}", html=html,
+                                 reply_to=(ref or {}).get("email") or None)
+            else:
+                await send_email(to=c["email"], subject=f"{studio} · Promemoria rata in scadenza il {prima}", html=html,
+                                 reply_to=(ref or {}).get("email") or None)
         except EmailPaused as e:
             errori.append(f"{c['email']}: invio sospeso ({e})")
             break  # stato di fatturazione: inutile continuare
@@ -147,6 +153,31 @@ async def promemoria_clienti(oggi: str) -> tuple[list[str], list[str]]:
                                          "scadenze_ids": [r["id"] for r in rate]})
         inviati.append(c["email"])
     return inviati, errori
+
+
+async def _report_mensile(oggi: str, admins: list[str], inviati: list, errori: list) -> None:
+    """Il 1° del mese: report PDF del mese appena chiuso (incassi) e del mese che inizia (rate in arrivo) agli admin."""
+    from routers.stampa import build_report  # import locale: evita il ciclo lib → routers all'avvio
+    d = date.fromisoformat(oggi)
+    chiuso = (d - timedelta(days=1)).strftime("%Y-%m")
+    nuovo = d.strftime("%Y-%m")
+    if await db.report_inviati.find_one({"mese": nuovo}):
+        return
+    allegati = [(f"report_{chiuso}.pdf", await build_report(chiuso), "application/pdf"),
+                (f"report_{nuovo}.pdf", await build_report(nuovo), "application/pdf")]
+    html = (f"<div style='font-family:Arial,sans-serif;color:{NAVY};font-size:14px'><p>Buongiorno,</p>"
+            f"<p>in allegato il report del mese appena chiuso ({_it(chiuso + '-01')[3:]}: incassi e rate scadute) "
+            f"e quello del mese che inizia ({_it(nuovo + '-01')[3:]}: rate in arrivo).</p><p>Report automatico dello scadenziario.</p></div>")
+    for to in admins:
+        try:
+            if gmail_attivo():
+                await gmail_send(to=to, subject=f"Report mensile scadenziario · {_it(oggi)}", html=html, attachments=allegati)
+            else:
+                raise RuntimeError("Gmail non collegato: il report con allegati richiede Gmail")
+            inviati.append(f"{to} (report mensile)")
+        except Exception as e:
+            errori.append(f"report {to}: {e}")
+    await db.report_inviati.insert_one({"mese": nuovo, "at": datetime.now(timezone.utc), "a": admins})
 
 
 async def esegui_promemoria(solo_a: str | None = None) -> dict:
@@ -188,6 +219,14 @@ async def esegui_promemoria(solo_a: str | None = None) -> dict:
         intro += f" Referenti senza email (non avvisati): {', '.join(saltati)}."
     for email in admins:
         await _send(email, subject, _render("Riepilogo amministratore", intro, rows, True, decadenze))
+
+    if not solo_a and oggi.endswith("-01"):
+        await _report_mensile(oggi, admins, inviati, errori)
+    if not solo_a and calendar_attivo():
+        try:
+            await sincronizza_calendario()
+        except Exception as e:
+            errori.append(f"Google Calendar: {type(e).__name__}")
 
     esito = {"data": oggi, "inviati": inviati, "referenti_senza_email": saltati, "errori": errori,
              "rate": len(rows), "prova": bool(solo_a), "at": datetime.now(timezone.utc)}

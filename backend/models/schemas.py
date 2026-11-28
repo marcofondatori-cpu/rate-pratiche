@@ -342,6 +342,7 @@ class LogoInfo(BaseModel):
 
 
 class InvioAnteprimaOut(BaseModel):
+    mittente: Optional[str] = None  # indirizzo Gmail dello studio se collegato
     destinatario: Optional[str] = None  # email del cliente in archivio
     risposte_a: Optional[str] = None  # email del referente del cliente
     referente: Optional[str] = None
@@ -358,7 +359,8 @@ class InvioPianoIn(BaseModel):
 class InvioPianoOut(BaseModel):
     inviato_a: str
     risposte_a: Optional[str] = None
-    link_valido_fino: str
+    link_valido_fino: Optional[str] = None  # solo invio senza Gmail (link al PDF)
+    allegato: bool = False  # PDF allegato all'email (invio da Gmail)
 
 
 class PromemoriaClienteIn(BaseModel):
@@ -382,3 +384,13 @@ class ImportJob(BaseModel):
     stato: Literal["in_corso", "completato", "errore"] = "in_corso"
     risultato: Optional[ImportazioneOut] = None
     errore: Optional[str] = None
+
+
+class StatoCalendario(BaseModel):
+    collegato: bool
+    calendario: str
+    in_corso: bool = False
+    ultima_sync: Optional[datetime] = None
+    creati: int = 0
+    aggiornati: int = 0
+    errori: int = 0

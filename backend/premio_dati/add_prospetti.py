@@ -1,0 +1,109 @@
+"""Prospetti PDF del premio stimato per ogni dipendente (denaro e welfare), dai valori del foglio 'Simulazione premio'.
+Ricalcola con la stessa logica delle formule Excel, così i numeri coincidono con il file."""
+import os, re, zipfile
+import openpyxl
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import KeepTogether, PageBreak, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+D = os.path.dirname(os.path.abspath(__file__))
+XL = os.path.join(D, "Bellagio_due_srl_dipendenti_e_costo_2026.xlsx")
+OUT = os.path.join(D, "Bellagio_due_srl_prospetti_premio_2026.pdf")
+ZIP = os.path.join(D, "Bellagio_due_srl_prospetti_premio_2026_singoli.zip")
+NAVY = colors.HexColor("#0F2942"); GRID = colors.HexColor("#CBD5E1"); SOFT = colors.HexColor("#F1F5F9"); AMB = colors.HexColor("#FFF4CC")
+
+ws = openpyxl.load_workbook(XL)["Simulazione premio"]
+par = {ws.cell(r, 1).value.split(" (")[0]: ws.cell(r, 4).value for r in range(5, 12)}
+PMAX, ORE_P, IMP, LIM, CDIP, CDIT, CESS = (par["Premio massimo per dipendente a tempo pieno"], par["Ore di un tempo pieno nel periodo"],
+                                           par["Imposta sostitutiva sul premio"], par["Limite annuo premio agevolato"],
+                                           par["Contributi a carico dipendente sul premio in denaro"], par["Contributi a carico ditta sul premio in denaro"],
+                                           par["Premio anche ai cessati nel periodo"])
+ind, r = [], 16
+while ws.cell(r, 1).value and not str(ws.cell(r, 1).value).startswith("Quota aziendale"):
+    n, w, dz, s, o, res = (ws.cell(r, c).value for c in range(1, 7))
+    x = (s - res) / (s - o) if dz == "più basso" else (res - s) / (o - s)
+    ind.append((n, w, dz, s, o, res, max(0, min(1.2, x)))); r += 1
+QUOTA = min(1.2, sum(i[1] * i[6] for i in ind))
+hdr = next(rr for rr in range(r, r + 10) if ws.cell(rr, 1).value == "Dipendente")
+dip = []
+rr = hdr + 1
+while ws.cell(rr, 1).value and ws.cell(rr, 1).value != "Totale":
+    nome, cf, rep, ore, _q, cess = (ws.cell(rr, c).value for c in range(1, 7))
+    quota_ore = min(1, ore / ORE_P)
+    lordo = 0 if (cess == "Sì" and CESS != "Sì") else min(LIM, PMAX * QUOTA * quota_ore)
+    dip.append(dict(nome=nome, cf=cf, rep=rep, ore=ore, quota_ore=quota_ore, cess=cess, lordo=lordo)); rr += 1
+
+eur = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
+pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")  # noqa: E731
+val = lambda v, n: pct(v) if "Incidenza" in n else eur(v)  # noqa: E731
+st = dict(t=ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=NAVY),
+          s=ParagraphStyle("s", fontName="Helvetica", fontSize=9, leading=12, textColor=colors.HexColor("#475569")),
+          h=ParagraphStyle("h", fontName="Helvetica-Bold", fontSize=10.5, leading=14, textColor=NAVY, spaceBefore=8, spaceAfter=4),
+          p=ParagraphStyle("p", fontName="Helvetica", fontSize=8.5, leading=11.5),
+          c=ParagraphStyle("c", fontName="Helvetica", fontSize=8.5, leading=10.5))
+
+
+def tab(data, widths, head=True, bold_last=False, zebra=True):
+    t = Table(data, colWidths=widths, hAlign="LEFT")
+    sty = [("FONT", (0, 0), (-1, -1), "Helvetica", 8.5), ("GRID", (0, 0), (-1, -1), 0.4, GRID), ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
+           ("TOPPADDING", (0, 0), (-1, -1), 3.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 3.5), ("ALIGN", (1, 0), (-1, -1), "RIGHT")]
+    if head: sty += [("BACKGROUND", (0, 0), (-1, 0), NAVY), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8.5)]
+    if bold_last: sty += [("FONT", (0, -1), (-1, -1), "Helvetica-Bold", 8.5), ("BACKGROUND", (0, -1), (-1, -1), SOFT)]
+    t.setStyle(TableStyle(sty)); return t
+
+
+def pagina(d):
+    L = d["lordo"]; cdip = L * CDIP; imp = (L - cdip) * IMP; netto = L - cdip - imp
+    el = [Paragraph("Prospetto del premio di produttività 2026", st["t"]),
+          Paragraph("Bellagio due srl · periodo misurato gennaio–ottobre 2026 · <b>STIMA</b> da simulazione, non vincolante", st["s"]), Spacer(1, 8)]
+    el.append(tab([["Dipendente", d["nome"]], ["Codice fiscale", d["cf"]], ["Reparto", d["rep"]], ["Ore retribuite nel periodo", f"{d['ore']:,.1f}".replace(".", ",")],
+                   ["Quota ore (su %s ore di un tempo pieno)" % f"{ORE_P:,}".replace(",", "."), pct(d["quota_ore"])]],
+                  [70 * mm, 105 * mm], head=False, zebra=False))
+    el += [Paragraph("Risultati aziendali", st["h"])]
+    rows = [["Indicatore", "Peso", "Soglia", "Obiettivo", "Risultato", "Raggiunto"]]
+    for (n, w, _dz, s, o, res, g) in ind:
+        rows.append([Paragraph(n, st["c"]), f"{w:.0%}", val(s, n), val(o, n), val(res, n), pct(g)])
+    rows.append(["Quota aziendale raggiunta", "", "", "", "", pct(QUOTA)])
+    el.append(tab(rows, [70 * mm, 14 * mm, 22 * mm, 22 * mm, 22 * mm, 22 * mm], bold_last=True))
+    el += [Paragraph("Calcolo del premio", st["h"]),
+           Paragraph(f"Premio massimo per un tempo pieno {eur(PMAX)} × quota aziendale {pct(QUOTA)} × quota ore {pct(d['quota_ore'])} = <b>premio lordo {eur(L)}</b>", st["p"])]
+    if d["cess"] == "Sì" and CESS != "Sì":
+        el.append(Paragraph("Rapporto di lavoro cessato nel periodo: con le regole della simulazione il premio non spetta (da decidere nell'accordo aziendale).", st["p"]))
+    el += [Paragraph("In denaro o in welfare", st["h"])]
+    el.append(tab([["", "In denaro (busta paga)", "In welfare"],
+                   ["Premio lordo", eur(L), eur(L)],
+                   ["Contributi a carico del dipendente (%s)" % pct(CDIP), "− " + eur(cdip), "esenti"],
+                   ["Imposta sostitutiva (%s)" % pct(IMP), "− " + eur(imp), "esente"],
+                   ["Valore che riceve il dipendente", eur(netto), eur(L)],
+                   ["Costo per l'azienda (contributi ditta %s)" % pct(CDIT), eur(L * (1 + CDIT)), eur(L)]],
+                  [80 * mm, 47.5 * mm, 47.5 * mm], bold_last=False))
+    if L:
+        el.append(Spacer(1, 4)); el.append(Paragraph(f"Scegliendo il welfare il dipendente riceve <b>{eur(L - netto)}</b> in più di valore e l'azienda risparmia <b>{eur(L * CDIT)}</b>.", st["p"]))
+    el += [Spacer(1, 10), Paragraph(
+        "Note: simulazione con soglie e obiettivi di prova, da sostituire con i dati 2025 e con le regole dell'accordo aziendale. Imposta sostitutiva 1% e limite 5.000 € "
+        "secondo la Legge di Bilancio 2026 (L. 199/2025), da verificare con il consulente del lavoro; spetta se il reddito di lavoro dipendente dell'anno precedente "
+        "non supera 80.000 €. Il welfare è esente nei limiti e con le modalità previste dal piano welfare aziendale.", st["s"])]
+    return el
+
+
+def footer(c, doc):
+    c.saveState(); c.setFont("Helvetica", 7.5); c.setFillColor(colors.HexColor("#64748B"))
+    c.drawString(18 * mm, 10 * mm, "Atena Consulting · Premio di produttività Gruppo Valiani · documento riservato"); c.restoreState()
+
+
+def build(path, people):
+    doc = SimpleDocTemplate(path, pagesize=A4, leftMargin=18 * mm, rightMargin=18 * mm, topMargin=16 * mm, bottomMargin=16 * mm,
+                            title="Prospetti premio di produttività 2026 · Bellagio due srl", author="Atena Consulting")
+    story = []
+    for i, d in enumerate(people):
+        story += [KeepTogether(pagina(d))] + ([PageBreak()] if i < len(people) - 1 else [])
+    doc.build(story, onFirstPage=footer, onLaterPages=footer)
+
+
+build(OUT, dip)
+with zipfile.ZipFile(ZIP, "w", zipfile.ZIP_DEFLATED) as z:
+    for d in dip:
+        p = f"/tmp/prospetto_{re.sub(r'[^A-Za-z]+', '_', d['nome']).strip('_')}.pdf"; build(p, [d]); z.write(p, os.path.basename(p))
+print("ok", len(dip), "dipendenti · quota", round(QUOTA, 4), "· totale lordo", round(sum(d["lordo"] for d in dip), 2))

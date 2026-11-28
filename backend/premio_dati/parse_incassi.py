@@ -10,7 +10,7 @@ def parse(path):
     tot = next(it(m.group(1)) for l in L if (m := re.match(r"Totale Venduto € ([\d.,]+)", l)))
     cat = {}
     for i in range(1, len(L) - 1):  # riga totale categoria: quantità, nome, importo senza separatore delle migliaia
-        if re.fullmatch(r"-?\d+,\d\d", L[i + 1]) and re.fullmatch(r"[\d,]+", L[i - 1]) and not re.match(r"^\d+ ", L[i]) and not re.fullmatch(r"[\d.,]+", L[i]):
+        if re.fullmatch(r"-?\d+,\d\d", L[i + 1]) and re.fullmatch(r"[\d,]+", L[i - 1]) and not re.match(r"^\d+ ", L[i]) and not re.fullmatch(r"-?[\d.,]+", L[i]):
             cat[L[i]] = cat.get(L[i], 0) + it(L[i + 1])
     sconti = sum(it(m.group(1)) for l in L if (m := re.fullmatch(r"(-\d[\d.]*,\d\d)", l))) if False else None
     return {"mese": MESI.index(os.path.basename(path).split()[0]) + 1, "totale_ivato": tot, "categorie": {k: round(v, 2) for k, v in cat.items()}}

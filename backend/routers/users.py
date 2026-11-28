@@ -49,7 +49,10 @@ async def premio_file(member: dict = Depends(current_member)):
     """Elaborazioni per il futuro programma del premio (es. dipendenti e costo dai cedolini): solo chi vede il premio."""
     if not _vede_premio(member):
         raise HTTPException(status_code=403, detail="Non autorizzato")
-    return sorted(p.name for p in PREMIO_DATI.glob("*.xlsx"))
+    return sorted(p.name for p in PREMIO_DATI.iterdir() if p.suffix in (".xlsx", ".pdf", ".zip"))
+
+
+PREMIO_MIME = {".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ".pdf": "application/pdf", ".zip": "application/zip"}
 
 
 @router.get("/premio/file/{nome}")
@@ -57,9 +60,9 @@ async def premio_file_scarica(nome: str, member: dict = Depends(current_member))
     if not _vede_premio(member):
         raise HTTPException(status_code=403, detail="Non autorizzato")
     path = PREMIO_DATI / nome
-    if "/" in nome or ".." in nome or not nome.endswith(".xlsx") or not path.is_file():
+    if "/" in nome or ".." in nome or path.suffix not in PREMIO_MIME or not path.is_file():
         raise HTTPException(status_code=404, detail="File non trovato")
-    return FileResponse(path, filename=nome, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    return FileResponse(path, filename=nome, media_type=PREMIO_MIME[path.suffix])
 
 
 def _mine(admin: dict) -> dict:

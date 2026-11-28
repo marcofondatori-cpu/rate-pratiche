@@ -73,7 +73,7 @@ function ElaborazioniPremio() {
             className="inline-flex items-center gap-1 text-left text-xs font-medium text-emerald-800 transition-colors duration-150 hover:text-emerald-950 hover:underline"
             data-testid={`premio-elaborazione-${nome.replace(/\W+/g, "-").toLowerCase()}`}
           >
-            <Download className="size-3.5" /> {nome.replace(/_/g, " ").replace(".xlsx", "")}
+            <Download className="size-3.5" /> {nome.replace(/_/g, " ").replace(/\.(xlsx|pdf|zip)$/, (_, ext: string) => ` (${ext.toUpperCase()})`)}
           </button>
         ))}
       </div>

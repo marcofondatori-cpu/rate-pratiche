@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, FilePlus2, Landmark, ShieldCheck, Users } from "lucide-react";
+import { CalendarClock, FilePlus2, Files, Landmark, MailCheck, ShieldCheck, Users } from "lucide-react";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
@@ -13,6 +13,7 @@ const NAV = [
   { to: "/", label: "Scadenziario", icon: CalendarClock, testid: "nav-scadenziario", end: true },
   { to: "/clienti", label: "Clienti", icon: Users, testid: "nav-clienti", end: false },
   { to: "/pratiche/nuova", label: "Nuova pratica", icon: FilePlus2, testid: "nav-nuova-pratica", end: false },
+  { to: "/pratiche/importa", label: "Importa atti", icon: Files, testid: "nav-importa-atti", end: false },
 ];
 
 function Brand() {
@@ -63,7 +64,11 @@ function AuthedShell() {
   if (me.data?.role === "in_attesa") return <PendingApproval me={me.data} />;
   const isAdmin = me.data?.role === "admin";
   const nav = isAdmin
-    ? [...NAV, { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false }]
+    ? [
+        ...NAV,
+        { to: "/referenti", label: "Referenti e promemoria", icon: MailCheck, testid: "nav-referenti", end: false },
+        { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false },
+      ]
     : NAV;
 
   return (

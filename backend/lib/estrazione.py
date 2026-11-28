@@ -10,7 +10,7 @@ from typing import Optional
 
 from emergentintegrations.llm.chat import FileContent, LlmChat, StreamDone, TextDelta, UserMessage
 
-from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione
+from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione, RataAtto
 
 logger = logging.getLogger(__name__)
 MODELS = ["gemini-3.1-pro-preview", "gemini-2.5-flash"]  # il secondo come riserva se il primo non risponde
@@ -32,6 +32,7 @@ Estrai i dati e rispondi SOLO con un oggetto JSON valido, senza testo prima o do
    "data_prima_scadenza": "YYYY-MM-DD"|null,
    "note": str|null
  }},
+ "piano_documento": [{{"numero_rata": int, "data_scadenza": "YYYY-MM-DD"|null, "importo": number|null}}],
  "avvisi": [str],
  "confidenza": "alta"|"media"|"bassa"
 }}
@@ -45,6 +46,7 @@ Regole:
 - Se non c'è rateizzazione: numero_rate 1 e cadenza "Unica soluzione".
 - Se la data della prima scadenza non è scritta, stimala (avviso bonario: notifica + 30 giorni; cartella: notifica + 60 giorni) e segnalalo in "avvisi".
 - note: breve sintesi in italiano (anni d'imposta, tributi, sanzioni) max 300 caratteri.
+- "piano_documento": SOLO le rate scritte esplicitamente nell'atto (tabella o elenco con data e/o importo), una voce per rata. Se l'atto indica solo la prima rata, metti solo quella. Se non c'è nessuna rata scritta, lista vuota. Non calcolare rate non scritte.
 - "avvisi": elenca in italiano ogni dato incerto, illeggibile o stimato. Non inventare: se un dato manca usa null.
 """
 
@@ -88,7 +90,21 @@ def _normalize(raw: dict) -> Estrazione:
         prima = (date.fromisoformat(notifica) + timedelta(days=giorni)).isoformat()
         avvisi.append(f"Data prima scadenza non trovata: stimata a {giorni} giorni dalla notifica, verificala.")
     cf = re.sub(r"\s+", "", str(c.get("codice_fiscale_piva") or "")).upper() or None
+    piano = []
+    for i, r in enumerate(raw.get("piano_documento") or []):
+        if not isinstance(r, dict):
+            continue
+        try:
+            imp_r = round(float(r["importo"]), 2) if r.get("importo") is not None else None
+        except (TypeError, ValueError):
+            imp_r = None
+        try:
+            num = int(r.get("numero_rata") or i + 1)
+        except (TypeError, ValueError):
+            num = i + 1
+        piano.append(RataAtto(numero_rata=num, data_scadenza=_clean_date(r.get("data_scadenza")), importo=imp_r))
     return Estrazione(
+        piano_documento=piano,
         cliente=EstrazioneCliente(ragione_sociale=c.get("ragione_sociale") or None, codice_fiscale_piva=cf,
                                   email=c.get("email") or None),
         pratica=EstrazionePratica(tipo_atto=tipo, ente=ente, numero_atto=p.get("numero_atto") or None,

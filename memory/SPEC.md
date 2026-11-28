@@ -34,5 +34,19 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - POST /api/pratiche accetta `documento_id` → collega il file alla pratica. Scheda cliente: elenco documenti per pratica, apertura in una nuova scheda (GET /api/documenti/{id}/file), "Allega" (POST /api/pratiche/{id}/documenti).
 - Errori: 415 formato non supportato, 413 troppo grande, 502 lettura AI fallita.
 
+## Importazione multipla e confronto piano
+- `/pratiche/importa` (ImportaCoda): fino a 20 file, letti 2 alla volta; lista con stato (in coda / lettura / da rivedere / errore / salvato / saltato); revisione una per volta con lo stesso PraticaWizard (components/PraticaWizard.tsx), pulsante "Salta". Se il CF coincide con un cliente già in archivio (anche creato da un atto precedente della coda) compare "Usa il cliente esistente".
+- Estrazione AI include `piano_documento` (rate scritte nell'atto). Nell'anteprima: colonne "Nell'atto: data/importo", celle rosse dove differiscono (data_diff/importo_diff), righe extra se l'atto ha più rate. Il piano salvato resta quello ricalcolato.
+
+## Promemoria email (Emergent managed Resend)
+- `.emergent/crons.yml`: `promemoria-rate`, ogni giorno 08:00 Europe/Rome → POST /api/cron/promemoria (Bearer WEBHOOK_CRON_SECRET, 401 se errato, 400 body non valido, 202 subito; idempotenza 1 invio/giorno in `cron_runs` key `promemoria-YYYY-MM-DD`).
+- `/referenti` (admin): nome referente (da clienti.referente_studio) + email (collection `referenti`, PUT /api/referenti admin-only). GET /api/referenti (staff).
+- Ogni referente con email: rate non pagate dei suoi clienti in ritardo + in scadenza entro 7 giorni (inviata anche se vuota). Ogni admin (users role admin, env corrente): riepilogo di tutto lo studio con colonna referente e lista referenti senza email.
+- POST /api/promemoria/prova (admin): invia il riepilogo solo all'admin che clicca. GET /api/promemoria/ultimo: esito ultimo invio automatico (`promemoria_log`).
+- Env: EMERGENT_EMAIL_KEY, EMAIL_FROM_NAME="Scadenziario Studio". Errore 402 insufficient_credits gestito come "invio sospeso".
+
+## Login in italiano
+- ClerkAuthProvider: `localization` = itIT (@clerk/localizations 4.28.0) + titoli combinati tradotti a mano.
+
 ## Seed (backend/seed.py, idempotente)
 4 clienti demo (Rossi Costruzioni S.r.l., Bianchi Mario, Trattoria Da Luigi S.n.c., Verdi Anna), 6 pratiche con date relative a oggi (rate pagate, in ritardo, entro 7 giorni, future). Referenti: "Marco Fondatori", "Giulia Neri".

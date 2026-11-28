@@ -148,11 +148,39 @@ export interface EstrazionePratica {
   note: string | null;
 }
 
+export interface RataAtto {
+  numero_rata: number;
+  data_scadenza: string | null;
+  importo: number | null;
+}
+
 export interface Estrazione {
   cliente: EstrazioneCliente;
   pratica: EstrazionePratica;
+  piano_documento: RataAtto[];
   avvisi: string[];
   confidenza: "alta" | "media" | "bassa";
+}
+
+export interface ReferenteIn {
+  nome: string;
+  email: string | null;
+}
+
+export interface Referente {
+  nome: string;
+  email: string | null;
+  clienti: number;
+}
+
+export interface EsitoPromemoria {
+  data: string;
+  inviati: string[];
+  referenti_senza_email: string[];
+  errori: string[];
+  rate: number;
+  prova: boolean;
+  at: string;
 }
 
 export interface ImportazioneOut {

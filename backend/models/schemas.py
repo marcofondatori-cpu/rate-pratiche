@@ -2,7 +2,7 @@ import uuid
 from datetime import date, datetime, timezone
 from typing import Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, EmailStr, Field
 
 TipoAtto = Literal["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
 Ente = Literal["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
@@ -166,9 +166,16 @@ class EstrazionePratica(BaseModel):
     note: Optional[str] = None
 
 
+class RataAtto(BaseModel):
+    numero_rata: int
+    data_scadenza: Optional[str] = None
+    importo: Optional[float] = None
+
+
 class Estrazione(BaseModel):
     cliente: EstrazioneCliente
     pratica: EstrazionePratica
+    piano_documento: list[RataAtto] = []  # rate come scritte nell'atto, solo per confronto
     avvisi: list[str] = []
     confidenza: Literal["alta", "media", "bassa"] = "media"
 
@@ -178,6 +185,28 @@ class ImportazioneOut(BaseModel):
     estrazione: Estrazione
     cliente_esistente: Optional[Cliente] = None
     pratica_duplicata_id: Optional[str] = None
+
+
+# ---------- Referenti / promemoria ----------
+class ReferenteIn(BaseModel):
+    nome: str
+    email: Optional[EmailStr] = None
+
+
+class Referente(BaseModel):
+    nome: str
+    email: Optional[str] = None
+    clienti: int = 0
+
+
+class EsitoPromemoria(BaseModel):
+    data: str
+    inviati: list[str]
+    referenti_senza_email: list[str]
+    errori: list[str]
+    rate: int
+    prova: bool
+    at: datetime
 
 
 # ---------- Utenti ----------

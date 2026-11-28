@@ -1,6 +1,24 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClerkProvider } from "@clerk/react";
+import { itIT } from "@clerk/localizations";
+
+// The Italian pack leaves the combined sign-in/up titles untranslated: fill them in.
+const localization = {
+  ...itIT,
+  signIn: {
+    ...itIT.signIn,
+    start: {
+      ...itIT.signIn?.start,
+      titleCombined: "Accedi a {{applicationName}}",
+      subtitleCombined: "Area riservata ai collaboratori dello studio",
+    },
+  },
+  signUp: {
+    ...itIT.signUp,
+    start: { ...itIT.signUp?.start, subtitleCombined: "Registrati: un amministratore abiliterà il tuo accesso" },
+  },
+};
 
 const appearance = {
   variables: {
@@ -59,6 +77,7 @@ export default function ClerkAuthProvider({ children }: { children: React.ReactN
       publishableKey={config.publishable_key}
       proxyUrl={config.proxy_url || undefined}
       appearance={appearance}
+      localization={localization}
       routerPush={(to) => navigate(to)}
       routerReplace={(to) => navigate(to, { replace: true })}
       signInUrl="/sign-in"

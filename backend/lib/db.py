@@ -30,6 +30,9 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("cliente_id", ASCENDING), ("created_at", DESCENDING)], name="cliente_created"),
         IndexModel([("numero_atto", ASCENDING)], name="numero_atto"),
     ],
+    "referenti": [IndexModel([("nome", ASCENDING)], name="nome", unique=True)],
+    "cron_runs": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
+    "promemoria_log": [IndexModel([("prova", ASCENDING), ("at", DESCENDING)], name="prova_at")],
     "documenti": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("pratica_id", ASCENDING), ("uploaded_at", DESCENDING)], name="pratica_uploaded"),

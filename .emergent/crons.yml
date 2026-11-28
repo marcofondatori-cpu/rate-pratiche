@@ -1,0 +1,9 @@
+crons:
+  - name: promemoria-rate
+    description: "Ogni giorno alle 8:00 (Roma) invia a ogni referente le rate in scadenza nei 7 giorni e quelle in ritardo"
+    cron: "0 8 * * *"
+    timezone: "Europe/Rome"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/promemoria"
+    method: POST
+    enabled: true

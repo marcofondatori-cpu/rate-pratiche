@@ -220,31 +220,101 @@ async def _spreadsheet_id(cid: str) -> str:
     return body["spreadsheetId"]
 
 
+TAB_RIEPILOGO = "Riepilogo clienti"
+RIEPILOGO_HEADER = ["Cliente", "CF / P.IVA", "Referente", "Pratiche", "Totale piani", "Versato", "Residuo",
+                    "Rate scadute non pagate", "Importo scaduto", "Prossima scadenza", "Importo prossima rata"]
+PREFISSO_REF = "Ref. "
+
+
+def _tab_ref(nome: Optional[str]) -> str:
+    pulito = "".join(ch for ch in (nome or "Senza referente") if ch not in "[]*?/\\:'").strip() or "Senza referente"
+    return (PREFISSO_REF + pulito)[:90]
+
+
+async def _assicura_schede(cid: str, sid: str, titoli: dict[str, list[int]]) -> dict[str, int]:
+    """Crea le schede mancanti (intestazione in grassetto e bloccata, filtro, colonne in €). Ritorna titolo → sheetId."""
+    r = await call_provider(cid, "GET", f"{SHEETS_API}/{sid}", params={"fields": "sheets.properties"})
+    esistenti = {x["properties"]["title"]: x["properties"]["sheetId"] for x in r.json().get("sheets", [])}
+    nuove = [t for t in titoli if t not in esistenti]
+    if nuove:
+        r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}:batchUpdate", json={"requests": [
+            {"addSheet": {"properties": {"title": t, "gridProperties": {"frozenRowCount": 1}}}} for t in nuove]})
+        if r.status_code >= 300:
+            raise ConnectorError("provider_error", f"Creazione schede non riuscita ({r.status_code})")
+        for rep in r.json().get("replies", []):
+            pr = rep["addSheet"]["properties"]
+            esistenti[pr["title"]] = pr["sheetId"]
+        req = []
+        for t in nuove:
+            sh = esistenti[t]
+            req += [{"repeatCell": {"range": {"sheetId": sh, "startRowIndex": 0, "endRowIndex": 1},
+                                    "cell": {"userEnteredFormat": {"textFormat": {"bold": True}, "backgroundColor": {"red": 0.88, "green": 0.92, "blue": 0.96}}},
+                                    "fields": "userEnteredFormat(textFormat,backgroundColor)"}},
+                    {"setBasicFilter": {"filter": {"range": {"sheetId": sh}}}}]
+            for col in titoli[t]:
+                req.append({"repeatCell": {"range": {"sheetId": sh, "startRowIndex": 1, "startColumnIndex": col, "endColumnIndex": col + 1},
+                                           "cell": {"userEnteredFormat": {"numberFormat": {"type": "CURRENCY", "pattern": "€ #,##0.00"}}},
+                                           "fields": "userEnteredFormat.numberFormat"}})
+        await call_provider(cid, "POST", f"{SHEETS_API}/{sid}:batchUpdate", json={"requests": req})
+    return esistenti
+
+
 async def sincronizza_sheets() -> dict:
-    """Riscrive la scheda "Rate" con tutte le rate dello studio (ordinate per scadenza)."""
+    """Riscrive le schede: "Rate" (tutte), "Riepilogo clienti" (versato/residuo) e una scheda per referente."""
+    from lib.dates import today_iso
     cid = os.environ["GSHEETS_CONNECTION_ID"]
     sid = await _spreadsheet_id(cid)
+    oggi = today_iso()
     pratiche = {p["id"]: p async for p in db.pratiche.find({}, {"_id": 0})}
     clienti = {c["id"]: c async for c in db.clienti.find({}, {"_id": 0})}
-    rows = []
+    rows, per_ref, tot = [], {}, {}
     async for s in db.scadenze.find({}, {"_id": 0}).sort([("data_scadenza_effettiva", 1), ("numero_rata", 1)]):
         p = pratiche.get(s["pratica_id"])
         c = clienti.get(p["cliente_id"]) if p else None
         if not p or not c:
             continue
-        ritardo = s["stato"] == "Pagata" and s.get("data_pagamento") and s["data_pagamento"] > s["data_scadenza_effettiva"]
-        rows.append([c["ragione_sociale"], c["codice_fiscale_piva"], c.get("referente_studio") or "", p["tipo_atto"], p["numero_atto"],
-                     p["ente"], p["stato_pratica"], f"{s['numero_rata']}/{p['numero_rate']}", _it(s["data_scadenza_effettiva"]),
-                     s.get("quota_capitale", 0), s.get("interessi", 0), s["importo_rata"],
-                     "Pagata" if s["stato"] == "Pagata" else "Da pagare", _it(s.get("data_pagamento")), "Sì" if ritardo else ""])
-    rng = f"'{SHEET_TAB}'"
-    r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values/{rng}!A:Z:clear", json={})
+        pagata = s["stato"] == "Pagata"
+        ritardo = pagata and s.get("data_pagamento") and s["data_pagamento"] > s["data_scadenza_effettiva"]
+        row = [c["ragione_sociale"], c["codice_fiscale_piva"], c.get("referente_studio") or "", p["tipo_atto"], p["numero_atto"],
+               p["ente"], p["stato_pratica"], f"{s['numero_rata']}/{p['numero_rate']}", _it(s["data_scadenza_effettiva"]),
+               s.get("quota_capitale", 0), s.get("interessi", 0), s["importo_rata"],
+               "Pagata" if pagata else "Da pagare", _it(s.get("data_pagamento")), "Sì" if ritardo else ""]
+        rows.append(row)
+        per_ref.setdefault(_tab_ref(c.get("referente_studio")), []).append(row)
+        t = tot.setdefault(c["id"], {"pratiche": set(), "totale": 0.0, "versato": 0.0, "scadute": 0, "imp_scad": 0.0, "prossima": None})
+        t["pratiche"].add(p["id"])
+        t["totale"] += s["importo_rata"]
+        if pagata:
+            t["versato"] += s["importo_rata"]
+        elif s["data_scadenza_effettiva"] < oggi:
+            t["scadute"] += 1
+            t["imp_scad"] += s["importo_rata"]
+        elif t["prossima"] is None:
+            t["prossima"] = s
+    riepilogo = []
+    for cid_cli, t in sorted(tot.items(), key=lambda x: clienti[x[0]]["ragione_sociale"].lower()):
+        c = clienti[cid_cli]
+        nx = t["prossima"]
+        riepilogo.append([c["ragione_sociale"], c["codice_fiscale_piva"], c.get("referente_studio") or "", len(t["pratiche"]),
+                          round(t["totale"], 2), round(t["versato"], 2), round(t["totale"] - t["versato"], 2), t["scadute"],
+                          round(t["imp_scad"], 2), _it(nx["data_scadenza_effettiva"]) if nx else "", nx["importo_rata"] if nx else ""])
+    if riepilogo:
+        riepilogo.append(["TOTALE STUDIO", "", "", sum(r[3] for r in riepilogo), round(sum(r[4] for r in riepilogo), 2),
+                          round(sum(r[5] for r in riepilogo), 2), round(sum(r[6] for r in riepilogo), 2), sum(r[7] for r in riepilogo),
+                          round(sum(r[8] for r in riepilogo), 2), "", ""])
+    schede = {SHEET_TAB: [9, 10, 11], TAB_RIEPILOGO: [4, 5, 6, 8, 10], **{t: [9, 10, 11] for t in per_ref}}
+    esistenti = await _assicura_schede(cid, sid, schede)
+    vecchie_ref = [t for t in esistenti if t.startswith(PREFISSO_REF) and t not in per_ref]  # referenti senza più rate: svuotate
+    r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values:batchClear",
+                            json={"ranges": [f"'{t}'!A:Z" for t in list(schede) + vecchie_ref]})
     if r.status_code >= 300:
         raise ConnectorError("provider_error", f"Pulizia foglio non riuscita ({r.status_code})")
-    r = await call_provider(cid, "PUT", f"{SHEETS_API}/{sid}/values/{rng}!A1", params={"valueInputOption": "USER_ENTERED"},
-                            json={"values": [SHEET_HEADER] + rows})
+    data = [{"range": f"'{SHEET_TAB}'!A1", "values": [SHEET_HEADER] + rows},
+            {"range": f"'{TAB_RIEPILOGO}'!A1", "values": [RIEPILOGO_HEADER] + riepilogo}]
+    data += [{"range": f"'{t}'!A1", "values": [SHEET_HEADER] + rr} for t, rr in per_ref.items()]
+    r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values:batchUpdate", json={"valueInputOption": "USER_ENTERED", "data": data})
     if r.status_code >= 300:
         raise ConnectorError("provider_error", f"Scrittura foglio non riuscita ({r.status_code})")
-    esito = {"at": datetime.now(timezone.utc), "righe": len(rows)}
+    esito = {"at": datetime.now(timezone.utc), "righe": len(rows), "schede": len(schede)}
     await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"ultima_sync": esito}})
     return esito

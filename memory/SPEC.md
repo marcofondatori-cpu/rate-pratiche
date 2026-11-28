@@ -105,6 +105,7 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 
 ## Google Sheets
 - GSHEETS_CONNECTION_ID in .env. lib/google.sincronizza_sheets: crea una volta il foglio "Rate studio · Atena Consulting" (locale it_IT, scheda "Rate", intestazione bloccata, filtro, formato €), poi a ogni sync svuota e riscrive tutte le rate (cliente, CF, referente, atto, ente, stato pratica, rata, scadenza, capitale, interessi, importo, stato, data pagamento, in ritardo).
+- Schede: "Rate" (tutte), "Riepilogo clienti" (pratiche, totale piani, versato, residuo, rate scadute e importo, prossima scadenza + riga TOTALE STUDIO), una scheda "Ref. <nome>" per referente ("Ref. Senza referente" per clienti senza referente) con solo le rate dei suoi clienti. Schede mancanti create in automatico; schede di referenti senza più rate svuotate.
 - Sync ogni mattina col cron delle 8:00 + pulsante "Aggiorna foglio Google" nello Scadenziario (GET /api/sheets/google, POST /api/sheets/google/sincronizza 202, 409 se non collegato). La condivisione con i collaboratori si fa da Google Sheets (Condividi): l'app non gestisce i permessi (Drive non collegato).
 - Google Drive: collegamento saltato dall'utente (archivio su Drive non realizzato).
 

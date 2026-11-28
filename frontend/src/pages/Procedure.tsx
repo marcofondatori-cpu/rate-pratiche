@@ -1,6 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Award, CalendarClock, ExternalLink } from "lucide-react";
+import { ArrowRight, Award, CalendarClock, Download, ExternalLink } from "lucide-react";
 import { apiBlobUrl, apiGet } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
 import type { DecadenzaItem, LogoInfo, Me, Riepilogo } from "@/lib/types";
@@ -19,6 +19,35 @@ const SOCIETA_PREMIO = [
   { nome: "Bellagio tre srl", attiva: false },
   { nome: "Bellagio quattro srl", attiva: false },
 ];
+
+const MODELLI_PREMIO = [
+  { file: "modello_dipendenti.xlsx", nome: "Dipendenti" },
+  { file: "modello_ricavi.xlsx", nome: "Ricavi" },
+  { file: "modello_orari_settimanali.xlsx", nome: "Orari settimanali" },
+  { file: "modello_vendite.xlsx", nome: "Vendite" },
+];
+
+function ModelliPremio() {
+  return (
+    <div className="mt-4" data-testid="premio-modelli">
+      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">Modelli Excel di importazione</p>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
+        {MODELLI_PREMIO.map((m) => (
+          <a
+            key={m.file}
+            href={`/modelli-premio/${m.file}`}
+            download
+            onClick={(e) => e.stopPropagation()}
+            className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 transition-colors duration-150 hover:text-sky-900 hover:underline"
+            data-testid={`premio-modello-${m.file.replace(".xlsx", "")}`}
+          >
+            <Download className="size-3.5" /> {m.nome}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function SocietaPremio() {
   return (
@@ -140,6 +169,7 @@ export default function Procedure() {
             <h2 className="mt-4 font-heading text-lg font-semibold text-slate-700">Premio di produttività · Gruppo Valiani</h2>
             <p className="mt-1 text-sm text-muted-foreground">Procedura in preparazione: comparirà qui appena l'applicazione sarà pubblicata.</p>
             <SocietaPremio />
+            <ModelliPremio />
             <span className="mt-4 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">In preparazione</span>
           </div>
         )}

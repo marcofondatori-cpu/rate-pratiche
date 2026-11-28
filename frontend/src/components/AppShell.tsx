@@ -22,7 +22,7 @@ const NAV = [
   { to: "/attivita", label: "Registro attività", icon: History, testid: "nav-attivita", end: false },
 ];
 
-function Brand({ nome }: { nome?: string }) {
+function Brand({ nome, sottotitolo = "Scadenziario rate fiscali" }: { nome?: string; sottotitolo?: string }) {
   return (
     <div className="flex items-center gap-2.5" data-testid="app-brand">
       <span className="grid size-9 place-items-center rounded-md bg-sky-600/90 text-white">
@@ -30,7 +30,7 @@ function Brand({ nome }: { nome?: string }) {
       </span>
       <div className="leading-tight">
         <p className="font-heading text-[15px] font-bold tracking-tight text-white" data-testid="studio-name">{nome ?? STUDIO_NAME}</p>
-        <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Scadenziario rate fiscali</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400" data-testid="brand-sottotitolo">{sottotitolo}</p>
       </div>
     </div>
   );
@@ -80,7 +80,10 @@ function AuthedShell() {
   const isAdmin = me.data?.role === "admin";
   const sola = me.data?.role === "consultazione";
   const base = sola ? NAV.filter((n) => !n.to.startsWith("/pratiche")) : NAV;
-  const nav = [
+  // pagina di scelta delle procedure: niente menu dello scadenziario, si sceglie prima la procedura
+  const scelta = Boolean(me.data?.premio) && (loc.pathname === "/procedure" || (!sessionStorage.getItem(CHIAVE_PROCEDURA) && loc.pathname === "/"));
+  const sottotitolo = scelta ? "Scelta della procedura" : undefined;
+  const nav = scelta ? [] : [
     ...(me.data?.premio ? [{ to: "/procedure", label: "Procedure", icon: LayoutGrid, testid: "nav-procedure", end: false }] : []),
     ...base,
     ...(isAdmin
@@ -99,7 +102,7 @@ function AuthedShell() {
   return (
     <div className="min-h-screen bg-background lg:pl-64">
       <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 lg:flex">
-        <Brand nome={me.data?.studio?.nome} />
+        <Brand nome={me.data?.studio?.nome} sottotitolo={sottotitolo} />
         <nav className="mt-10 flex flex-col gap-1">
           {nav.map((n) => (
             <NavLink
@@ -133,10 +136,10 @@ function AuthedShell() {
       {/* Mobile top bar */}
       <header className="sticky top-0 z-30 bg-sidebar px-4 pt-3 lg:hidden">
         <div className="flex items-center justify-between">
-          <Brand nome={me.data?.studio?.nome} />
+          <Brand nome={me.data?.studio?.nome} sottotitolo={sottotitolo} />
           <UserButton />
         </div>
-        <nav className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-2">
+        <nav className={cn("-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-2", scelta && "hidden")}>
           {nav.map((n) => (
             <NavLink
               key={n.to}
@@ -170,7 +173,7 @@ function AuthedShell() {
           </p>
         )}
         {/* Chi ha accesso a più procedure sceglie dopo l'accesso (una volta per sessione del browser). */}
-        {me.data?.premio && !sessionStorage.getItem(CHIAVE_PROCEDURA) && loc.pathname === "/" ? <Procedure /> : <Outlet context={{ isAdmin }} />}
+        {scelta && loc.pathname === "/" ? <Procedure /> : <Outlet context={{ isAdmin }} />}
       </main>
     </div>
   );

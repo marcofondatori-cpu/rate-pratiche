@@ -25,6 +25,30 @@ Le società devono poter essere aggiunte dall'amministratore in qualsiasi moment
 
 Collegamenti tra archivi: società → dipendenti → orari settimanali; società → ricavi; società → vendite (eventualmente → dipendente). Gli indicatori del premio si calcolano da questi archivi.
 
+## Indicatori di produttività proposti (da ricavi, vendite e ore lavorate)
+Ogni indicatore si calcola per società, per reparto/punto vendita e per periodo, e si confronta con lo stesso periodo dell'anno precedente: l'incremento è ciò che rende misurabile e verificabile il risultato per la tassazione agevolata.
+
+| # | Indicatore | Formula | Archivi | Livello | Uso consigliato |
+|---|---|---|---|---|---|
+| 1 | **Vendite per ora lavorata** | vendite nette ÷ ore lavorate | vendite, orari | società / reparto | indicatore principale di produttività |
+| 2 | Ricavi per dipendente equivalente | ricavi netti ÷ dipendenti a tempo pieno equivalenti (ore lavorate ÷ ore contrattuali piene) | ricavi, orari, dipendenti | società | crescita dimensionale a parità di personale |
+| 3 | Margine lordo per ora lavorata | (ricavi − costo del venduto) ÷ ore lavorate | ricavi, orari | società / reparto | premia redditività, non solo volume |
+| 4 | Crescita dei ricavi | (ricavi periodo − ricavi anno precedente) ÷ ricavi anno precedente | ricavi | società | obiettivo di gruppo semplice e verificabile |
+| 5 | Scontrino medio | vendite nette ÷ numero di scontrini | vendite | punto vendita | qualità della vendita e vendita aggiuntiva |
+| 6 | Scontrini per ora lavorata | numero di scontrini ÷ ore lavorate | vendite, orari | punto vendita / turno | efficienza del servizio |
+| 7 | Incidenza dello straordinario | ore di straordinario ÷ ore lavorate (da ridurre) | orari | società / reparto | organizzazione dei turni |
+| 8 | Tasso di presenza | ore lavorate ÷ ore previste, escluse le assenze tutelate (maternità, infortunio, ferie) | orari | dipendente / reparto | correttivo individuale del premio |
+| 9 | Vendite per dipendente | vendite con matricola ÷ ore lavorate del dipendente | vendite, orari | dipendente | solo se la cassa registra la matricola; da usare come quota individuale minoritaria |
+
+### Schema di partenza suggerito (modificabile in ogni accordo)
+- **Quota aziendale 70%**: vendite per ora lavorata 40% + margine lordo per ora lavorata 30% + crescita dei ricavi 30%, ciascuno con soglia minima (es. almeno +2% sull'anno precedente) e tetto (es. 120% dell'obiettivo).
+- **Quota individuale 30%**: tasso di presenza (con le assenze tutelate escluse) ed eventuale valutazione del responsabile.
+- Il premio di ogni dipendente si riproporziona per part-time e mesi di servizio, come indicato in "Calcolo del premio".
+- Le pesature, le soglie e la scelta degli indicatori vanno decise nell'accordo aziendale e verificate con il consulente del lavoro.
+
+## Modelli Excel di importazione
+Pronti nello Scadenziario (pagina "Scegli la procedura" → tessera del premio) e in `frontend/public/modelli-premio/`: `modello_dipendenti.xlsx`, `modello_ricavi.xlsx`, `modello_orari_settimanali.xlsx`, `modello_vendite.xlsx`. Ogni file ha il foglio "Dati" con righe di ESEMPIO e il foglio "Istruzioni" con il significato di ogni colonna; il nuovo programma deve importare esattamente queste colonne. Collegamento tra i file: Società + Matricola.
+
 ## Accessi (login separato, email e password, niente registrazione libera)
 - **Studio (amministratore e collaboratori)**: vede tutte le società, configura accordi, obiettivi, parametri fiscali, calcola, approva, esporta.
 - **Responsabile di società**: vede solo la propria società (o il proprio reparto); inserisce risultati degli obiettivi, valutazioni individuali, presenze/assenze; non vede le altre società né i parametri dello studio.

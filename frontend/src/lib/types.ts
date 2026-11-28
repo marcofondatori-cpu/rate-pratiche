@@ -1,0 +1,139 @@
+// Hand-written mirrors of backend/models/schemas.py — keep in sync.
+export type TipoAtto = "Avviso Bonario" | "Cartella Esattoriale" | "Rottamazione" | "Avviso di Accertamento" | "Altro";
+export type Ente = "Agenzia delle Entrate" | "ADER" | "INPS" | "Comune/Tributi Locali" | "Altro";
+export type Cadenza = "Unica soluzione" | "Mensile" | "Trimestrale";
+export type StatoPratica = "Attiva" | "Completata" | "Decaduta";
+export type StatoScadenza = "Da pagare" | "Pagata" | "In ritardo";
+export type Badge = "pagata" | "entro_7_giorni" | "in_ritardo" | "futura";
+
+export const TIPI_ATTO: TipoAtto[] = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"];
+export const ENTI: Ente[] = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"];
+export const CADENZE: Cadenza[] = ["Unica soluzione", "Mensile", "Trimestrale"];
+export const STATI_PRATICA: StatoPratica[] = ["Attiva", "Completata", "Decaduta"];
+export const STATI_SCADENZA: StatoScadenza[] = ["Da pagare", "Pagata", "In ritardo"];
+
+export interface ClienteIn {
+  ragione_sociale: string;
+  codice_fiscale_piva: string;
+  email: string | null;
+  referente_studio: string | null;
+  note: string | null;
+}
+
+export interface Cliente extends ClienteIn {
+  id: string;
+  created_at: string;
+}
+
+export interface ClienteListItem extends Cliente {
+  pratiche_attive: number;
+  rate_da_pagare: number;
+}
+
+export interface PianoIn {
+  data_prima_scadenza: string;
+  importo_totale: number;
+  numero_rate: number;
+  cadenza_rate: Cadenza;
+}
+
+export interface RataAnteprima {
+  numero_rata: number;
+  data_scadenza_nominale: string;
+  data_scadenza_effettiva: string;
+  slittata: boolean;
+  importo_rata: number;
+}
+
+export interface PraticaIn extends PianoIn {
+  cliente_id: string;
+  tipo_atto: TipoAtto;
+  numero_atto: string;
+  ente: Ente;
+  data_notifica: string | null;
+  stato_pratica: StatoPratica;
+  note: string | null;
+}
+
+export interface Pratica {
+  id: string;
+  cliente_id: string;
+  tipo_atto: TipoAtto;
+  numero_atto: string;
+  ente: Ente;
+  data_notifica: string | null;
+  importo_totale: number;
+  numero_rate: number;
+  cadenza_rate: Cadenza;
+  stato_pratica: StatoPratica;
+  note: string | null;
+  created_at: string;
+}
+
+export interface Scadenza {
+  id: string;
+  pratica_id: string;
+  numero_rata: number;
+  data_scadenza_effettiva: string;
+  importo_rata: number;
+  stato: StatoScadenza;
+  data_pagamento: string | null;
+  note_pagamento: string | null;
+}
+
+export interface ScadenzaRow extends Scadenza {
+  badge: Badge;
+  numero_rate: number;
+  cliente_id: string;
+  ragione_sociale: string;
+  referente_studio: string | null;
+  tipo_atto: TipoAtto;
+  numero_atto: string;
+  ente: Ente;
+}
+
+export interface PagamentoIn {
+  data_pagamento: string;
+  note_pagamento: string | null;
+}
+
+export interface Riepilogo {
+  oggi: string;
+  totale_7_giorni: number;
+  rate_7_giorni: number;
+  totale_mese: number;
+  rate_mese: number;
+  rate_in_ritardo: number;
+  totale_in_ritardo: number;
+}
+
+export interface ClienteDettaglio {
+  cliente: Cliente;
+  pratiche: Pratica[];
+  scadenze: ScadenzaRow[];
+}
+
+export interface PraticaDettaglio {
+  pratica: Pratica;
+  scadenze: ScadenzaRow[];
+}
+
+export interface Me {
+  user_id: string;
+  email: string | null;
+  name: string | null;
+  role: string;
+}
+
+export type Utente = Me;
+
+export interface UtentiOut {
+  roles: string[];
+  users: Utente[];
+}
+
+export const ROLE_LABELS: Record<string, string> = {
+  admin: "Amministratore",
+  collaboratore: "Collaboratore",
+  in_attesa: "In attesa di approvazione",
+};

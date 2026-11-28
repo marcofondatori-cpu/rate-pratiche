@@ -1,0 +1,148 @@
+import { useEffect, useRef } from "react";
+import { Navigate, NavLink, Outlet } from "react-router-dom";
+import { Show, UserButton, useAuth } from "@clerk/react";
+import { useQuery } from "@tanstack/react-query";
+import { CalendarClock, FilePlus2, Landmark, ShieldCheck, Users } from "lucide-react";
+import { apiGet, setTokenGetter } from "@/lib/api";
+import { queryClient } from "@/lib/queryClient";
+import type { Me } from "@/lib/types";
+import { ROLE_LABELS } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const NAV = [
+  { to: "/", label: "Scadenziario", icon: CalendarClock, testid: "nav-scadenziario", end: true },
+  { to: "/clienti", label: "Clienti", icon: Users, testid: "nav-clienti", end: false },
+  { to: "/pratiche/nuova", label: "Nuova pratica", icon: FilePlus2, testid: "nav-nuova-pratica", end: false },
+];
+
+function Brand() {
+  return (
+    <div className="flex items-center gap-2.5" data-testid="app-brand">
+      <span className="grid size-9 place-items-center rounded-md bg-sky-600/90 text-white">
+        <Landmark className="size-5" />
+      </span>
+      <div className="leading-tight">
+        <p className="font-heading text-[15px] font-bold tracking-tight text-white">Scadenziario</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Studio · Rate fiscali</p>
+      </div>
+    </div>
+  );
+}
+
+function PendingApproval({ me }: { me: Me }) {
+  return (
+    <div className="grid min-h-screen place-items-center bg-background p-6">
+      <div className="max-w-md animate-fade-up rounded-xl border bg-card p-8 shadow-sm" data-testid="pending-approval">
+        <ShieldCheck className="mb-4 size-8 text-amber-600" />
+        <h1 className="text-2xl font-bold tracking-tight">Accesso in attesa di approvazione</h1>
+        <p className="mt-3 text-sm text-muted-foreground">
+          Il tuo account <strong className="text-foreground">{me.email}</strong> è stato registrato. Un amministratore
+          dello studio deve abilitarti prima che tu possa vedere clienti e scadenze.
+        </p>
+        <div className="mt-6 flex items-center gap-3">
+          <UserButton />
+          <span className="text-sm text-muted-foreground">Esci o cambia account</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AuthedShell() {
+  const { getToken, userId } = useAuth();
+  setTokenGetter(getToken); // idempotent; must be set before children's queries fire
+
+  // Wipe cached data whenever the signed-in account changes (sign-out → sign-in as someone else).
+  const prevUser = useRef(userId);
+  useEffect(() => {
+    if (prevUser.current !== userId) queryClient.clear();
+    prevUser.current = userId;
+  }, [userId]);
+
+  const me = useQuery({ queryKey: ["me", userId], queryFn: () => apiGet<Me>("/me") });
+  if (me.data?.role === "in_attesa") return <PendingApproval me={me.data} />;
+  const isAdmin = me.data?.role === "admin";
+  const nav = isAdmin
+    ? [...NAV, { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false }]
+    : NAV;
+
+  return (
+    <div className="min-h-screen bg-background lg:pl-64">
+      <aside className="fixed inset-y-0 left-0 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar px-4 py-6 lg:flex">
+        <Brand />
+        <nav className="mt-10 flex flex-col gap-1">
+          {nav.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              data-testid={n.testid}
+              className={({ isActive }) =>
+                cn(
+                  "flex items-center gap-3 rounded-md px-3 py-2.5 text-sm transition-colors duration-150",
+                  isActive ? "bg-sidebar-accent font-medium text-white" : "text-slate-400 hover:bg-white/5 hover:text-white",
+                )
+              }
+            >
+              <n.icon className="size-4" />
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+        <div className="mt-auto flex items-center gap-3 rounded-lg border border-sidebar-border p-3">
+          <UserButton />
+          <div className="min-w-0 leading-tight">
+            <p className="truncate text-sm text-white" data-testid="current-user-email">{me.data?.email ?? "—"}</p>
+            <p className="text-xs text-slate-400" data-testid="current-user-role">
+              {me.data ? ROLE_LABELS[me.data.role] ?? me.data.role : ""}
+            </p>
+          </div>
+        </div>
+      </aside>
+
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 bg-sidebar px-4 pt-3 lg:hidden">
+        <div className="flex items-center justify-between">
+          <Brand />
+          <UserButton />
+        </div>
+        <nav className="-mx-4 mt-3 flex gap-1 overflow-x-auto px-4 pb-2">
+          {nav.map((n) => (
+            <NavLink
+              key={n.to}
+              to={n.to}
+              end={n.end}
+              data-testid={`${n.testid}-mobile`}
+              className={({ isActive }) =>
+                cn(
+                  "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm transition-colors",
+                  isActive ? "bg-sidebar-accent text-white" : "text-slate-400",
+                )
+              }
+            >
+              <n.icon className="size-4" />
+              {n.label}
+            </NavLink>
+          ))}
+        </nav>
+      </header>
+
+      <main className="mx-auto max-w-[1400px] px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
+        <Outlet context={{ isAdmin }} />
+      </main>
+    </div>
+  );
+}
+
+export default function AppShell() {
+  return (
+    <>
+      <Show when="signed-in">
+        <AuthedShell />
+      </Show>
+      <Show when="signed-out">
+        <Navigate to="/sign-in" replace />
+      </Show>
+    </>
+  );
+}

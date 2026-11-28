@@ -1,0 +1,288 @@
+import io
+import re
+from datetime import date, timedelta
+from typing import Optional
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook
+from openpyxl.styles import Font, PatternFill
+
+from lib.auth import require_staff
+from lib.dates import today_iso
+from lib.db import db
+from lib.rate import genera_piano
+from models.schemas import (
+    Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentoIn, PianoIn, Pratica,
+    PraticaDettaglio, PraticaIn, PraticaStatoIn, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
+)
+
+router = APIRouter(dependencies=[Depends(require_staff)])
+P = {"_id": 0}
+
+
+# ---------- helpers ----------
+def _badge(s: dict, oggi: str, tra7: str) -> str:
+    if s["stato"] == "Pagata":
+        return "pagata"
+    if s["data_scadenza_effettiva"] < oggi:
+        return "in_ritardo"
+    if s["data_scadenza_effettiva"] <= tra7:
+        return "entro_7_giorni"
+    return "futura"
+
+
+def _date_window() -> tuple[str, str]:
+    oggi = today_iso()
+    return oggi, (date.fromisoformat(oggi) + timedelta(days=7)).isoformat()
+
+
+async def _rows(scadenze: list[dict]) -> list[ScadenzaRow]:
+    """Arricchisce le scadenze con pratica + cliente e calcola stato/badge rispetto a oggi."""
+    pids = list({s["pratica_id"] for s in scadenze})
+    pratiche = {p["id"]: p for p in await db.pratiche.find({"id": {"$in": pids}}, P).to_list(10000)}
+    cids = list({p["cliente_id"] for p in pratiche.values()})
+    clienti = {c["id"]: c for c in await db.clienti.find({"id": {"$in": cids}}, P).to_list(10000)}
+    oggi, tra7 = _date_window()
+    out = []
+    for s in scadenze:
+        p = pratiche.get(s["pratica_id"])
+        c = clienti.get(p["cliente_id"]) if p else None
+        if not p or not c:
+            continue
+        stato = s["stato"]
+        if stato != "Pagata":
+            stato = "In ritardo" if s["data_scadenza_effettiva"] < oggi else "Da pagare"
+        out.append(ScadenzaRow(
+            **{**s, "stato": stato}, badge=_badge(s, oggi, tra7), numero_rate=p["numero_rate"],
+            cliente_id=c["id"], ragione_sociale=c["ragione_sociale"], referente_studio=c.get("referente_studio"),
+            tipo_atto=p["tipo_atto"], numero_atto=p["numero_atto"], ente=p["ente"],
+        ))
+    return out
+
+
+async def _filtered_scadenze(
+    cliente_id: Optional[str], tipo_atto: Optional[str], stato: Optional[str],
+    dal: Optional[str], al: Optional[str], referente: Optional[str],
+) -> list[ScadenzaRow]:
+    cq: dict = {}
+    if cliente_id:
+        cq["id"] = cliente_id
+    if referente:
+        cq["referente_studio"] = referente
+    pq: dict = {}
+    if cq:
+        pq["cliente_id"] = {"$in": [c["id"] async for c in db.clienti.find(cq, {"id": 1})]}
+    if tipo_atto:
+        pq["tipo_atto"] = tipo_atto
+    q: dict = {}
+    if pq:
+        q["pratica_id"] = {"$in": [p["id"] async for p in db.pratiche.find(pq, {"id": 1})]}
+    oggi = today_iso()
+    rng: dict = {}
+    if dal:
+        rng["$gte"] = dal
+    if al:
+        rng["$lte"] = al
+    if stato == "Pagata":
+        q["stato"] = "Pagata"
+    elif stato == "In ritardo":
+        q["stato"] = {"$ne": "Pagata"}
+        rng["$lt"] = oggi
+    elif stato == "Da pagare":
+        q["stato"] = {"$ne": "Pagata"}
+        rng["$gte"] = max(rng.get("$gte", oggi), oggi)
+    if rng:
+        q["data_scadenza_effettiva"] = rng
+    docs = await db.scadenze.find(q, P).sort([("data_scadenza_effettiva", 1), ("numero_rata", 1)]).to_list(5000)
+    return await _rows(docs)
+
+
+async def _sync_stato_pratica(pratica_id: str) -> None:
+    """Pratica attiva con tutte le rate pagate → Completata; se una rata torna da pagare → Attiva."""
+    p = await db.pratiche.find_one({"id": pratica_id}, P)
+    if not p or p["stato_pratica"] == "Decaduta":
+        return
+    da_pagare = await db.scadenze.count_documents({"pratica_id": pratica_id, "stato": {"$ne": "Pagata"}})
+    nuovo = "Completata" if da_pagare == 0 else "Attiva"
+    if nuovo != p["stato_pratica"]:
+        await db.pratiche.update_one({"id": pratica_id}, {"$set": {"stato_pratica": nuovo}})
+
+
+# ---------- Clienti ----------
+@router.get("/clienti", response_model=list[ClienteListItem])
+async def list_clienti(q: Optional[str] = None):
+    query: dict = {}
+    if q and q.strip():
+        rx = {"$regex": re.escape(q.strip()), "$options": "i"}
+        query = {"$or": [{"ragione_sociale": rx}, {"codice_fiscale_piva": rx}]}
+    clienti = await db.clienti.find(query, P).sort("ragione_sociale", 1).to_list(5000)
+    ids = [c["id"] for c in clienti]
+    pratiche = await db.pratiche.find({"cliente_id": {"$in": ids}}, P).to_list(20000)
+    attive: dict[str, int] = {}
+    pr_cliente = {}
+    for p in pratiche:
+        pr_cliente[p["id"]] = p["cliente_id"]
+        if p["stato_pratica"] == "Attiva":
+            attive[p["cliente_id"]] = attive.get(p["cliente_id"], 0) + 1
+    aperte: dict[str, int] = {}
+    async for s in db.scadenze.find({"pratica_id": {"$in": list(pr_cliente)}, "stato": {"$ne": "Pagata"}}, {"pratica_id": 1}):
+        cid = pr_cliente[s["pratica_id"]]
+        aperte[cid] = aperte.get(cid, 0) + 1
+    return [ClienteListItem(**c, pratiche_attive=attive.get(c["id"], 0), rate_da_pagare=aperte.get(c["id"], 0)) for c in clienti]
+
+
+@router.get("/clienti/referenti", response_model=list[str])
+async def list_referenti():
+    vals = await db.clienti.distinct("referente_studio")
+    return sorted(v for v in vals if v)
+
+
+@router.post("/clienti", response_model=Cliente, status_code=201)
+async def create_cliente(body: ClienteIn):
+    cliente = Cliente(**body.model_dump())
+    await db.clienti.insert_one(cliente.model_dump())
+    return cliente
+
+
+@router.get("/clienti/{cliente_id}", response_model=ClienteDettaglio)
+async def get_cliente(cliente_id: str):
+    c = await db.clienti.find_one({"id": cliente_id}, P)
+    if not c:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    pratiche = await db.pratiche.find({"cliente_id": cliente_id}, P).sort("created_at", -1).to_list(1000)
+    scad = await db.scadenze.find({"pratica_id": {"$in": [p["id"] for p in pratiche]}}, P) \
+        .sort([("data_scadenza_effettiva", 1), ("numero_rata", 1)]).to_list(10000)
+    return ClienteDettaglio(cliente=Cliente(**c), pratiche=[Pratica(**p) for p in pratiche], scadenze=await _rows(scad))
+
+
+@router.put("/clienti/{cliente_id}", response_model=Cliente)
+async def update_cliente(cliente_id: str, body: ClienteIn):
+    doc = await db.clienti.find_one_and_update(
+        {"id": cliente_id}, {"$set": body.model_dump()}, projection=P, return_document=True
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    return Cliente(**doc)
+
+
+# ---------- Pratiche ----------
+@router.post("/pratiche/anteprima", response_model=list[RataAnteprima])
+async def anteprima_piano(body: PianoIn):
+    return genera_piano(body.data_prima_scadenza, body.importo_totale, body.numero_rate, body.cadenza_rate)
+
+
+@router.post("/pratiche", response_model=PraticaDettaglio, status_code=201)
+async def create_pratica(body: PraticaIn):
+    if not await db.clienti.find_one({"id": body.cliente_id}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    piano = genera_piano(body.data_prima_scadenza, body.importo_totale, body.numero_rate, body.cadenza_rate)
+    pratica = Pratica(
+        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate"}),
+        numero_rate=len(piano),
+        data_notifica=body.data_notifica.isoformat() if body.data_notifica else None,
+    )
+    scadenze = [
+        Scadenza(pratica_id=pratica.id, numero_rata=r["numero_rata"],
+                 data_scadenza_effettiva=r["data_scadenza_effettiva"], importo_rata=r["importo_rata"])
+        for r in piano
+    ]
+    await db.pratiche.insert_one(pratica.model_dump())
+    await db.scadenze.insert_many([s.model_dump() for s in scadenze])
+    return PraticaDettaglio(pratica=pratica, scadenze=await _rows([s.model_dump() for s in scadenze]))
+
+
+@router.patch("/pratiche/{pratica_id}/stato", response_model=Pratica)
+async def set_stato_pratica(pratica_id: str, body: PraticaStatoIn):
+    doc = await db.pratiche.find_one_and_update(
+        {"id": pratica_id}, {"$set": {"stato_pratica": body.stato_pratica}}, projection=P, return_document=True
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Pratica non trovata")
+    return Pratica(**doc)
+
+
+# ---------- Scadenze ----------
+@router.get("/scadenze", response_model=list[ScadenzaRow])
+async def list_scadenze(
+    cliente_id: Optional[str] = None, tipo_atto: Optional[str] = None, stato: Optional[str] = None,
+    dal: Optional[str] = None, al: Optional[str] = None, referente: Optional[str] = None,
+):
+    return await _filtered_scadenze(cliente_id, tipo_atto, stato, dal, al, referente)
+
+
+@router.get("/scadenze/riepilogo", response_model=Riepilogo)
+async def riepilogo():
+    oggi, tra7 = _date_window()
+    mese = oggi[:7]
+    t7 = tm = tr = 0.0
+    n7 = nm = nr = 0
+    async for s in db.scadenze.find({"stato": {"$ne": "Pagata"}}, P):
+        d, imp = s["data_scadenza_effettiva"], s["importo_rata"]
+        if oggi <= d <= tra7:
+            t7, n7 = t7 + imp, n7 + 1
+        if d[:7] == mese:
+            tm, nm = tm + imp, nm + 1
+        if d < oggi:
+            tr, nr = tr + imp, nr + 1
+    return Riepilogo(oggi=oggi, totale_7_giorni=round(t7, 2), rate_7_giorni=n7, totale_mese=round(tm, 2),
+                     rate_mese=nm, rate_in_ritardo=nr, totale_in_ritardo=round(tr, 2))
+
+
+@router.get("/scadenze/export")
+async def export_scadenze(
+    cliente_id: Optional[str] = None, tipo_atto: Optional[str] = None, stato: Optional[str] = None,
+    dal: Optional[str] = None, al: Optional[str] = None, referente: Optional[str] = None,
+):
+    rows = await _filtered_scadenze(cliente_id, tipo_atto, stato, dal, al, referente)
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Scadenziario"
+    headers = ["Scadenza", "Cliente", "Referente", "Tipo atto", "N. atto", "Ente", "Rata", "Importo (€)",
+               "Stato", "Data pagamento", "Note pagamento"]
+    ws.append(headers)
+    for cell in ws[1]:
+        cell.font = Font(bold=True, color="FFFFFF")
+        cell.fill = PatternFill("solid", fgColor="0F2942")
+    fmt = lambda d: date.fromisoformat(d).strftime("%d/%m/%Y") if d else ""  # noqa: E731
+    for r in rows:
+        ws.append([fmt(r.data_scadenza_effettiva), r.ragione_sociale, r.referente_studio or "", r.tipo_atto,
+                   r.numero_atto, r.ente, f"{r.numero_rata}/{r.numero_rate}", r.importo_rata, r.stato,
+                   fmt(r.data_pagamento), r.note_pagamento or ""])
+        ws.cell(row=ws.max_row, column=8).number_format = "#,##0.00"
+    for col, w in zip("ABCDEFGHIJK", [12, 32, 18, 22, 18, 22, 8, 14, 12, 15, 30]):
+        ws.column_dimensions[col].width = w
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    name = f"scadenziario_{today_iso()}.xlsx"
+    return StreamingResponse(
+        buf, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
+
+
+@router.post("/scadenze/{scadenza_id}/paga", response_model=ScadenzaRow)
+async def paga_scadenza(scadenza_id: str, body: PagamentoIn):
+    doc = await db.scadenze.find_one_and_update(
+        {"id": scadenza_id},
+        {"$set": {"stato": "Pagata", "data_pagamento": body.data_pagamento.isoformat(), "note_pagamento": body.note_pagamento}},
+        projection=P, return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Scadenza non trovata")
+    await _sync_stato_pratica(doc["pratica_id"])
+    return (await _rows([doc]))[0]
+
+
+@router.post("/scadenze/{scadenza_id}/annulla-pagamento", response_model=ScadenzaRow)
+async def annulla_pagamento(scadenza_id: str):
+    doc = await db.scadenze.find_one_and_update(
+        {"id": scadenza_id},
+        {"$set": {"stato": "Da pagare", "data_pagamento": None, "note_pagamento": None}},
+        projection=P, return_document=True,
+    )
+    if not doc:
+        raise HTTPException(status_code=404, detail="Scadenza non trovata")
+    await _sync_stato_pratica(doc["pratica_id"])
+    return (await _rows([doc]))[0]

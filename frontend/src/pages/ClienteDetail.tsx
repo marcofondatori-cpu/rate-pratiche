@@ -1,0 +1,141 @@
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, FilePlus2, Mail, Pencil, UserRound } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import ClienteFormDialog from "@/components/ClienteFormDialog";
+import FieldSelect from "@/components/FieldSelect";
+import ScadenzeTable from "@/components/ScadenzeTable";
+import { apiGet, apiPatch, errorMessage } from "@/lib/api";
+import { formatData, formatEuro } from "@/lib/format";
+import { queryClient } from "@/lib/queryClient";
+import type { ClienteDettaglio, Pratica, ScadenzaRow, StatoPratica } from "@/lib/types";
+import { STATI_PRATICA } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const STATO_TONE: Record<StatoPratica, string> = {
+  Attiva: "bg-sky-100 text-sky-900",
+  Completata: "bg-emerald-100 text-emerald-900",
+  Decaduta: "bg-rose-100 text-rose-900",
+};
+
+function PraticaCard({ p, scadenze }: { p: Pratica; scadenze: ScadenzaRow[] }) {
+  const pagate = scadenze.filter((s) => s.stato === "Pagata");
+  const versato = pagate.reduce((s, x) => s + x.importo_rata, 0);
+  const pct = p.importo_totale > 0 ? Math.min(100, (versato / p.importo_totale) * 100) : 0;
+  const setStato = useMutation({
+    mutationFn: (stato: string) => apiPatch<Pratica>(`/pratiche/${p.id}/stato`, { stato_pratica: stato }),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      toast.success("Stato pratica aggiornato");
+    },
+    onError: (e) => toast.error(errorMessage(e)),
+  });
+  return (
+    <div className="rounded-lg border bg-card p-5 shadow-xs" data-testid={`pratica-card-${p.id}`}>
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="font-heading font-semibold text-slate-900">{p.tipo_atto}</p>
+          <p className="font-mono text-xs text-muted-foreground">{p.numero_atto}</p>
+        </div>
+        <span className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium", STATO_TONE[p.stato_pratica])} data-testid="pratica-stato-badge">
+          {p.stato_pratica}
+        </span>
+      </div>
+      <dl className="mt-4 grid grid-cols-2 gap-y-2 text-sm">
+        <dt className="text-muted-foreground">Ente</dt>
+        <dd className="text-right">{p.ente}</dd>
+        <dt className="text-muted-foreground">Notifica</dt>
+        <dd className="text-right font-mono">{formatData(p.data_notifica)}</dd>
+        <dt className="text-muted-foreground">Piano</dt>
+        <dd className="text-right">{p.numero_rate} rate · {p.cadenza_rate}</dd>
+        <dt className="text-muted-foreground">Importo</dt>
+        <dd className="text-right font-mono font-medium">{formatEuro(p.importo_totale)}</dd>
+      </dl>
+      <div className="mt-4">
+        <div className="flex justify-between text-xs text-muted-foreground">
+          <span>{pagate.length}/{scadenze.length} rate pagate</span>
+          <span className="font-mono">{formatEuro(versato)}</span>
+        </div>
+        <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-slate-100">
+          <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+      <div className="mt-4">
+        <FieldSelect
+          testid={`pratica-stato-select-${p.id}`}
+          placeholder="Stato pratica"
+          value={p.stato_pratica}
+          onChange={(v) => setStato.mutate(v)}
+          options={STATI_PRATICA.map((s) => ({ value: s, label: `Stato: ${s}` }))}
+        />
+      </div>
+    </div>
+  );
+}
+
+export default function ClienteDetail() {
+  const { id = "" } = useParams();
+  const [editing, setEditing] = useState(false);
+  const q = useQuery({ queryKey: ["cliente", id], queryFn: () => apiGet<ClienteDettaglio>(`/clienti/${id}`) });
+  const d = q.isError ? undefined : q.data;
+  const c = d?.cliente;
+
+  return (
+    <div>
+      <Link to="/clienti" className="mb-4 inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-slate-900" data-testid="back-to-clienti">
+        <ArrowLeft className="size-4" /> Tutti i clienti
+      </Link>
+
+      <div className="mb-8 flex animate-fade-up flex-col gap-4 rounded-xl border bg-card p-6 shadow-xs md:flex-row md:items-start md:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-700">Scheda cliente</p>
+          <h1 className="mt-1 text-3xl font-bold tracking-tight" data-testid="cliente-detail-nome">
+            {c?.ragione_sociale ?? (q.isLoading ? "Caricamento…" : "Cliente non disponibile")}
+          </h1>
+          {c && (
+            <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
+              <span className="font-mono text-slate-800" data-testid="cliente-detail-cf">{c.codice_fiscale_piva}</span>
+              {c.email && <span className="inline-flex items-center gap-1.5"><Mail className="size-3.5" />{c.email}</span>}
+              {c.referente_studio && <span className="inline-flex items-center gap-1.5"><UserRound className="size-3.5" />Ref. {c.referente_studio}</span>}
+            </div>
+          )}
+          {c?.note && <p className="mt-3 max-w-2xl text-sm">{c.note}</p>}
+        </div>
+        {c && (
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={() => setEditing(true)} data-testid="btn-modifica-cliente">
+              <Pencil className="size-4" /> Modifica
+            </Button>
+            <Link to={`/pratiche/nuova?cliente=${c.id}`} className={buttonVariants()} data-testid="btn-nuova-pratica-cliente">
+              <FilePlus2 className="size-4" /> Nuova pratica
+            </Link>
+          </div>
+        )}
+      </div>
+
+      <h2 className="mb-3 text-xl font-semibold tracking-tight">Pratiche</h2>
+      {d && d.pratiche.length === 0 && (
+        <p className="mb-8 rounded-lg border border-dashed p-6 text-sm text-muted-foreground" data-testid="pratiche-empty">
+          Nessuna pratica registrata per questo cliente.
+        </p>
+      )}
+      <div className="mb-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+        {d?.pratiche.map((p) => (
+          <PraticaCard key={p.id} p={p} scadenze={d.scadenze.filter((s) => s.pratica_id === p.id)} />
+        ))}
+      </div>
+
+      <h2 className="mb-3 text-xl font-semibold tracking-tight">Storico scadenze</h2>
+      <ScadenzeTable
+        rows={d?.scadenze ?? []}
+        loading={q.isLoading}
+        error={q.isError}
+        showCliente={false}
+        emptyText="Nessuna rata per questo cliente."
+      />
+      {c && <ClienteFormDialog open={editing} onOpenChange={setEditing} cliente={c} />}
+    </div>
+  );
+}

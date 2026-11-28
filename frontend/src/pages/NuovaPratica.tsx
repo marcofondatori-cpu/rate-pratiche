@@ -1,0 +1,294 @@
+import { useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { ArrowLeft, ArrowRight, Check, Info, Save } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { ClienteFields, EMPTY_CLIENTE, normalizeCliente } from "@/components/ClienteFormDialog";
+import FieldSelect from "@/components/FieldSelect";
+import PageHeader from "@/components/PageHeader";
+import { apiGet, apiPost, errorMessage } from "@/lib/api";
+import { formatData, formatEuro, giornoSettimana } from "@/lib/format";
+import { queryClient } from "@/lib/queryClient";
+import type { Cadenza, Cliente, ClienteIn, ClienteListItem, Ente, PianoIn, PraticaDettaglio, PraticaIn, RataAnteprima, TipoAtto } from "@/lib/types";
+import { CADENZE, ENTI, TIPI_ATTO } from "@/lib/types";
+import { cn } from "@/lib/utils";
+
+const STEPS = ["Cliente", "Dati dell'atto", "Anteprima piano"];
+
+interface Atto {
+  tipo_atto: TipoAtto | "";
+  numero_atto: string;
+  ente: Ente | "";
+  data_notifica: string;
+  importo_totale: string;
+  numero_rate: string;
+  cadenza_rate: Cadenza;
+  data_prima_scadenza: string;
+  note: string;
+}
+const EMPTY_ATTO: Atto = {
+  tipo_atto: "", numero_atto: "", ente: "", data_notifica: "", importo_totale: "",
+  numero_rate: "1", cadenza_rate: "Mensile", data_prima_scadenza: "", note: "",
+};
+
+function Stepper({ step }: { step: number }) {
+  return (
+    <ol className="mb-8 flex flex-wrap items-center gap-2" data-testid="wizard-stepper">
+      {STEPS.map((s, i) => (
+        <li key={s} className="flex items-center gap-2">
+          <span
+            className={cn(
+              "grid size-7 place-items-center rounded-full border text-xs font-semibold transition-colors duration-200",
+              i < step && "border-emerald-500 bg-emerald-500 text-white",
+              i === step && "border-[#0F2942] bg-[#0F2942] text-white",
+              i > step && "border-slate-300 bg-white text-slate-500",
+            )}
+          >
+            {i < step ? <Check className="size-3.5" /> : i + 1}
+          </span>
+          <span className={cn("text-sm", i === step ? "font-semibold text-slate-900" : "text-muted-foreground")}>{s}</span>
+          {i < STEPS.length - 1 && <span className="mx-2 hidden h-px w-10 bg-slate-300 sm:block" />}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export default function NuovaPratica() {
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const [step, setStep] = useState(0);
+  const [mode, setMode] = useState<"esistente" | "nuovo">("esistente");
+  const [clienteId, setClienteId] = useState(params.get("cliente") ?? "");
+  const [nuovo, setNuovo] = useState<ClienteIn>(EMPTY_CLIENTE);
+  const [atto, setAtto] = useState<Atto>(EMPTY_ATTO);
+
+  const clienti = useQuery({ queryKey: ["clienti", ""], queryFn: () => apiGet<ClienteListItem[]>("/clienti") });
+  const unica = atto.cadenza_rate === "Unica soluzione";
+  const piano: PianoIn = {
+    data_prima_scadenza: atto.data_prima_scadenza,
+    importo_totale: Number(atto.importo_totale.replace(",", ".")),
+    numero_rate: unica ? 1 : Number(atto.numero_rate),
+    cadenza_rate: atto.cadenza_rate,
+  };
+  const anteprima = useQuery({
+    queryKey: ["anteprima", piano],
+    queryFn: () => apiPost<RataAnteprima[]>("/pratiche/anteprima", piano),
+    enabled: step === 2,
+  });
+
+  const clienteNome =
+    mode === "esistente" ? clienti.data?.find((c) => c.id === clienteId)?.ragione_sociale ?? "" : nuovo.ragione_sociale;
+
+  const save = useMutation({
+    mutationFn: async () => {
+      let cid = clienteId;
+      if (mode === "nuovo") cid = (await apiPost<Cliente>("/clienti", normalizeCliente(nuovo))).id;
+      const body: PraticaIn = {
+        ...piano,
+        cliente_id: cid,
+        tipo_atto: atto.tipo_atto as TipoAtto,
+        numero_atto: atto.numero_atto.trim(),
+        ente: atto.ente as Ente,
+        data_notifica: atto.data_notifica || null,
+        stato_pratica: "Attiva",
+        note: atto.note.trim() || null,
+      };
+      return apiPost<PraticaDettaglio>("/pratiche", body);
+    },
+    onSuccess: (d) => {
+      queryClient.invalidateQueries();
+      toast.success(`Pratica salvata: ${d.scadenze.length} rate generate`);
+      navigate(`/clienti/${d.pratica.cliente_id}`);
+    },
+    onError: (e) => toast.error(errorMessage(e, "Salvataggio non riuscito")),
+  });
+
+  const next = () => {
+    if (step === 0) {
+      if (mode === "esistente" && !clienteId) return toast.error("Seleziona un cliente");
+      if (mode === "nuovo" && (!nuovo.ragione_sociale.trim() || !nuovo.codice_fiscale_piva.trim()))
+        return toast.error("Ragione sociale e codice fiscale sono obbligatori");
+    }
+    if (step === 1) {
+      if (!atto.tipo_atto || !atto.ente || !atto.numero_atto.trim()) return toast.error("Tipo atto, numero atto ed ente sono obbligatori");
+      if (!atto.data_prima_scadenza) return toast.error("Inserisci la data della prima scadenza");
+      if (!(piano.importo_totale > 0)) return toast.error("Inserisci un importo totale valido");
+      if (!unica && !(Number.isInteger(piano.numero_rate) && piano.numero_rate >= 1 && piano.numero_rate <= 240))
+        return toast.error("Numero rate non valido (1–240)");
+    }
+    setStep((s) => s + 1);
+  };
+
+  const setA = (k: keyof Atto) => (v: string) => setAtto((a) => ({ ...a, [k]: v }));
+  const rate = anteprima.data ?? [];
+  const slittate = rate.filter((r) => r.slittata).length;
+
+  return (
+    <div>
+      <PageHeader
+        eyebrow="Gestione pratiche"
+        title="Nuova pratica"
+        description="Inserisci l'atto ricevuto: il piano rate viene generato in automatico, con slittamento al primo giorno feriale per sabati, domeniche e festività."
+      />
+      <div className="max-w-4xl rounded-xl border bg-card p-6 shadow-xs sm:p-8">
+        <Stepper step={step} />
+
+        {step === 0 && (
+          <div className="animate-fade-up space-y-5" data-testid="wizard-step-cliente">
+            <div className="inline-flex rounded-lg border bg-muted p-1">
+              {(["esistente", "nuovo"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setMode(m)}
+                  data-testid={`mode-cliente-${m}`}
+                  className={cn(
+                    "rounded-md px-4 py-1.5 text-sm transition-colors duration-150",
+                    mode === m ? "bg-white font-medium text-slate-900 shadow-xs" : "text-muted-foreground hover:text-slate-900",
+                  )}
+                >
+                  {m === "esistente" ? "Cliente esistente" : "Crea nuovo cliente"}
+                </button>
+              ))}
+            </div>
+            {mode === "esistente" ? (
+              <div className="max-w-md space-y-1.5">
+                <Label>Cliente *</Label>
+                <FieldSelect
+                  testid="select-cliente"
+                  placeholder={clienti.isError ? "Clienti non disponibili" : "Seleziona un cliente"}
+                  value={clienteId}
+                  onChange={setClienteId}
+                  options={(clienti.data ?? []).map((c) => ({ value: c.id, label: `${c.ragione_sociale} — ${c.codice_fiscale_piva}` }))}
+                />
+              </div>
+            ) : (
+              <ClienteFields value={nuovo} onChange={setNuovo} />
+            )}
+          </div>
+        )}
+
+        {step === 1 && (
+          <div className="grid animate-fade-up gap-4 sm:grid-cols-2" data-testid="wizard-step-atto">
+            <div className="space-y-1.5">
+              <Label>Tipo atto *</Label>
+              <FieldSelect testid="select-tipo-atto" placeholder="Seleziona" value={atto.tipo_atto} onChange={setA("tipo_atto")} options={TIPI_ATTO.map((t) => ({ value: t, label: t }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="num-atto">Numero atto *</Label>
+              <Input id="num-atto" className="font-mono" value={atto.numero_atto} onChange={(e) => setA("numero_atto")(e.target.value)} data-testid="input-numero-atto" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Ente *</Label>
+              <FieldSelect testid="select-ente" placeholder="Seleziona" value={atto.ente} onChange={setA("ente")} options={ENTI.map((t) => ({ value: t, label: t }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="data-notifica">Data notifica</Label>
+              <Input id="data-notifica" type="date" value={atto.data_notifica} onChange={(e) => setA("data_notifica")(e.target.value)} data-testid="input-data-notifica" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="importo">Importo totale (€) *</Label>
+              <Input id="importo" inputMode="decimal" placeholder="Es. 4800,00" className="font-mono" value={atto.importo_totale} onChange={(e) => setA("importo_totale")(e.target.value)} data-testid="input-importo-totale" />
+            </div>
+            <div className="space-y-1.5">
+              <Label>Cadenza rate *</Label>
+              <FieldSelect testid="select-cadenza" placeholder="Seleziona" value={atto.cadenza_rate} onChange={setA("cadenza_rate")} options={CADENZE.map((t) => ({ value: t, label: t }))} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="num-rate">Numero rate *</Label>
+              <Input id="num-rate" type="number" min={1} max={240} disabled={unica} value={unica ? "1" : atto.numero_rate} onChange={(e) => setA("numero_rate")(e.target.value)} data-testid="input-numero-rate" />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="prima-scad">Data prima scadenza *</Label>
+              <Input id="prima-scad" type="date" value={atto.data_prima_scadenza} onChange={(e) => setA("data_prima_scadenza")(e.target.value)} data-testid="input-data-prima-scadenza" />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="note-pratica">Note</Label>
+              <Textarea id="note-pratica" value={atto.note} onChange={(e) => setA("note")(e.target.value)} data-testid="input-note-pratica" />
+            </div>
+          </div>
+        )}
+
+        {step === 2 && (
+          <div className="animate-fade-up space-y-4" data-testid="wizard-step-anteprima">
+            <div className="grid gap-3 rounded-lg border bg-slate-50 p-4 text-sm sm:grid-cols-4">
+              <div><p className="text-muted-foreground">Cliente</p><p className="font-medium" data-testid="anteprima-cliente">{clienteNome}</p></div>
+              <div><p className="text-muted-foreground">Atto</p><p className="font-medium">{atto.tipo_atto} · <span className="font-mono">{atto.numero_atto}</span></p></div>
+              <div><p className="text-muted-foreground">Ente</p><p className="font-medium">{atto.ente}</p></div>
+              <div><p className="text-muted-foreground">Totale</p><p className="font-mono font-medium">{formatEuro(piano.importo_totale)}</p></div>
+            </div>
+            {slittate > 0 && (
+              <p className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="anteprima-slittate-info">
+                <Info className="size-4" /> {slittate} {slittate === 1 ? "rata è stata spostata" : "rate sono state spostate"} al primo giorno feriale successivo.
+              </p>
+            )}
+            <div className="overflow-hidden rounded-lg border" data-testid="anteprima-piano-table">
+              <Table>
+                <TableHeader>
+                  <TableRow className="bg-slate-50 hover:bg-slate-50">
+                    {["Rata", "Data teorica", "Scadenza effettiva", "Importo"].map((h) => (
+                      <TableHead key={h} className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{h}</TableHead>
+                    ))}
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {anteprima.isLoading && (
+                    <TableRow><TableCell colSpan={4} className="py-8 text-center text-muted-foreground">Calcolo del piano…</TableCell></TableRow>
+                  )}
+                  {anteprima.isError && (
+                    <TableRow><TableCell colSpan={4} className="py-8 text-center text-rose-700">Impossibile calcolare il piano. Controlla i dati.</TableCell></TableRow>
+                  )}
+                  {rate.map((r) => (
+                    <TableRow key={r.numero_rata} data-testid={`anteprima-rata-${r.numero_rata}`}>
+                      <TableCell className="font-mono">{r.numero_rata}/{rate.length}</TableCell>
+                      <TableCell className={cn("font-mono text-sm", r.slittata && "text-muted-foreground line-through")}>
+                        {formatData(r.data_scadenza_nominale)}
+                      </TableCell>
+                      <TableCell className="font-mono text-sm" data-testid="anteprima-data-effettiva">
+                        {formatData(r.data_scadenza_effettiva)}
+                        <span className="ml-2 font-sans text-xs text-muted-foreground">{giornoSettimana(r.data_scadenza_effettiva)}</span>
+                        {r.slittata && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[11px] text-amber-900">slittata</span>}
+                      </TableCell>
+                      <TableCell className="font-mono">{formatEuro(r.importo_rata)}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+                {rate.length > 0 && (
+                  <TableFooter>
+                    <TableRow>
+                      <TableCell colSpan={3} className="font-medium">Totale piano</TableCell>
+                      <TableCell className="font-mono font-semibold" data-testid="anteprima-totale">
+                        {formatEuro(rate.reduce((s, r) => s + r.importo_rata, 0))}
+                      </TableCell>
+                    </TableRow>
+                  </TableFooter>
+                )}
+              </Table>
+            </div>
+          </div>
+        )}
+
+        <div className="mt-8 flex items-center justify-between border-t pt-6">
+          <Button variant="outline" onClick={() => setStep((s) => s - 1)} disabled={step === 0 || save.isPending} data-testid="wizard-back">
+            <ArrowLeft className="size-4" /> Indietro
+          </Button>
+          {step < 2 ? (
+            <Button onClick={next} data-testid={step === 1 ? "btn-anteprima-rate" : "wizard-next"}>
+              {step === 1 ? "Genera anteprima" : "Avanti"} <ArrowRight className="size-4" />
+            </Button>
+          ) : (
+            <Button onClick={() => save.mutate()} disabled={save.isPending || rate.length === 0} data-testid="btn-salva-pratica">
+              <Save className="size-4" /> {save.isPending ? "Salvataggio…" : "Conferma e salva pratica"}
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

@@ -346,6 +346,14 @@ class Me(BaseModel):
     link_premio: Optional[str] = None  # indirizzo dell'app separata (PREMIO_URL), None = in preparazione
 
 
+class EventoPremio(BaseModel):
+    at: datetime
+    tipo: str  # primo_accesso | download
+    email: Optional[str] = None
+    nome: Optional[str] = None
+    file: Optional[str] = None
+
+
 class SocietaPremio(BaseModel):
     nome: str
     attiva: bool  # False = in arrivo

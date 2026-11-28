@@ -292,6 +292,14 @@ export interface Me {
   link_premio: string | null;
 }
 
+export interface EventoPremio {
+  at: string;
+  tipo: "primo_accesso" | "download";
+  email: string | null;
+  nome: string | null;
+  file: string | null;
+}
+
 export interface SocietaPremio {
   nome: string;
   attiva: boolean;

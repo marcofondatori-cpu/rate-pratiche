@@ -1,8 +1,12 @@
+import asyncio
+import logging
 import os
 import re
 from datetime import datetime, timezone
 from html import escape
 from pathlib import Path
+from typing import Optional
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import FileResponse
@@ -12,7 +16,9 @@ from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, requir
 from lib.db import STUDIO_FONDATORE, imposta_studio, nome_studio, raw_db
 from lib.email import EmailPaused, send_email
 from lib.google import ConnectorError, gmail_attivo, gmail_send
-from models.schemas import Invito, InvitoIn, Me, ProcedureIn, RoleIn, SocietaPremio, StudioInfo, UtenteOut, UtentiOut
+from models.schemas import EventoPremio, Invito, InvitoIn, Me, ProcedureIn, RoleIn, SocietaPremio, StudioInfo, UtenteOut, UtentiOut
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
@@ -55,11 +61,40 @@ async def premio_societa(member: dict = Depends(current_member)):
     return [SocietaPremio(nome=n, attiva=a) for n, a in SOCIETA_PREMIO]
 
 
+def _evento(member: dict, tipo: str, file: Optional[str] = None) -> dict:
+    return {"at": datetime.now(timezone.utc), "tipo": tipo, "user_id": member["user_id"], "email": member.get("email"),
+            "nome": member.get("name"), "file": file}
+
+
+async def _avvisa_primo_accesso(ev: dict) -> None:
+    """Email al titolare (ADMIN_EMAIL) la prima volta che una persona entra nell'area del premio. Mai bloccante."""
+    chi = escape(ev.get("nome") or ev.get("email") or "utente")
+    quando = ev["at"].astimezone(ZoneInfo("Europe/Rome")).strftime("%d/%m/%Y alle %H:%M")
+    html = (f'<div style="font-family:Arial,sans-serif;color:#0F2942;font-size:14px;line-height:1.5">'
+            f"<p><b>Primo accesso all'area del premio di produttività</b></p>"
+            f"<p>{chi}{(' · ' + escape(ev['email'])) if ev.get('email') else ''} è entrato per la prima volta nell'area del premio "
+            f"(Gruppo Valiani) il {quando}.</p>"
+            f"<p style='color:#64748B'>Se non l'hai abilitato tu, togli il permesso dalla pagina Utenti.</p></div>")
+    for to in [e.strip() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()]:
+        try:
+            await send_email(to=to, subject=f"Premio di produttività · primo accesso di {ev.get('nome') or ev.get('email')}", html=html)
+        except Exception:
+            logger.exception("avviso primo accesso premio non inviato")
+
+
 @router.get("/premio/file", response_model=list[str])
 async def premio_file(member: dict = Depends(current_member)):
     """Elaborazioni per il futuro programma del premio (es. dipendenti e costo dai cedolini): solo chi vede il premio."""
     if not _vede_premio(member):
         raise HTTPException(status_code=403, detail="Non autorizzato")
+    # primo ingresso nell'area: registrato una sola volta per persona (upsert atomico), poi email al titolare
+    r = await raw_db.premio_accessi.update_one({"user_id": member["user_id"]},
+                                              {"$setOnInsert": {"user_id": member["user_id"], "email": member.get("email"), "at": datetime.now(timezone.utc)}},
+                                              upsert=True)
+    if r.upserted_id is not None:
+        ev = _evento(member, "primo_accesso")
+        await raw_db.premio_registro.insert_one(dict(ev))
+        asyncio.create_task(_avvisa_primo_accesso(ev))
     return sorted(p.name for p in PREMIO_DATI.iterdir() if p.suffix in (".xlsx", ".pdf", ".zip"))
 
 
@@ -73,7 +108,21 @@ async def premio_file_scarica(nome: str, member: dict = Depends(current_member))
     path = PREMIO_DATI / nome
     if "/" in nome or ".." in nome or path.suffix not in PREMIO_MIME or not path.is_file():
         raise HTTPException(status_code=404, detail="File non trovato")
+    await raw_db.premio_registro.insert_one(_evento(member, "download", nome))
     return FileResponse(path, filename=nome, media_type=PREMIO_MIME[path.suffix])
+
+
+@router.get("/premio/registro", response_model=list[EventoPremio])
+async def premio_registro(member: dict = Depends(current_member)):
+    """Chi è entrato nell'area del premio e chi ha scaricato i file riservati: solo l'admin dello studio fondatore."""
+    if (member.get("studio") or {}).get("id") != STUDIO_FONDATORE or member.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Non autorizzato")
+    out = []
+    async for e in raw_db.premio_registro.find({}, {"_id": 0}).sort("at", -1).limit(500):
+        if e["at"].tzinfo is None:  # Mongo restituisce date senza fuso: sono UTC
+            e["at"] = e["at"].replace(tzinfo=timezone.utc)
+        out.append(EventoPremio(**e))
+    return out
 
 
 def _mine(admin: dict) -> dict:

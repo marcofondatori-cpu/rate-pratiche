@@ -1,10 +1,14 @@
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Award, CalendarClock, Download, ExternalLink } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Award, CalendarClock, Download, ExternalLink, ShieldCheck } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiBlobUrl, apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatEuro } from "@/lib/format";
-import type { DecadenzaItem, LogoInfo, Me, Riepilogo, SocietaPremio as SocietaPremioT } from "@/lib/types";
+import type { DecadenzaItem, EventoPremio, LogoInfo, Me, Riepilogo, SocietaPremio as SocietaPremioT } from "@/lib/types";
 
 /** data ISO + 7 giorni (stessa finestra del riepilogo lato server) */
 const piu7 = (iso: string) => {
@@ -42,13 +46,73 @@ function ModelliPremio() {
   );
 }
 
+/** Registro riservato all'admin: primi accessi all'area del premio e download dei file riservati. */
+function RegistroPremio() {
+  const [open, setOpen] = useState(false);
+  const reg = useQuery({ queryKey: ["premio-registro"], queryFn: () => apiGet<EventoPremio[]>("/premio/registro"), enabled: open });
+  const quando = (iso: string) =>
+    new Date(iso).toLocaleString("it-IT", { timeZone: "Europe/Rome", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" className="mt-4" onClick={() => setOpen(true)} data-testid="premio-registro-apri">
+        <ShieldCheck className="size-4" /> Registro accessi e download
+      </Button>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent className="bg-white sm:max-w-3xl" data-testid="premio-registro-dialog">
+          <DialogHeader>
+            <DialogTitle>Registro dell'area premio</DialogTitle>
+            <DialogDescription>Chi è entrato per la prima volta e chi ha scaricato i file riservati (ultimi 500 eventi).</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[60vh] overflow-auto">
+            {reg.isLoading ? (
+              <p className="py-6 text-sm text-muted-foreground">Caricamento…</p>
+            ) : !reg.data?.length ? (
+              <p className="py-6 text-sm text-muted-foreground" data-testid="premio-registro-vuoto">Nessun evento registrato.</p>
+            ) : (
+              <Table data-testid="premio-registro-tabella">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Quando</TableHead>
+                    <TableHead>Chi</TableHead>
+                    <TableHead>Evento</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {reg.data.map((e, i) => (
+                    <TableRow key={`${e.at}-${i}`} data-testid={`premio-registro-riga-${i}`}>
+                      <TableCell className="whitespace-nowrap tabular-nums">{quando(e.at)}</TableCell>
+                      <TableCell>
+                        <span className="font-medium">{e.nome || e.email || "—"}</span>
+                        {e.nome && e.email ? <span className="block text-xs text-muted-foreground">{e.email}</span> : null}
+                      </TableCell>
+                      <TableCell>
+                        {e.tipo === "primo_accesso" ? (
+                          <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-800">Primo accesso</span>
+                        ) : (
+                          <span className="text-xs">Download · {e.file}</span>
+                        )}
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 /** Elaborazioni riservate (dati dei dipendenti): scaricabili solo dopo l'accesso, da chi vede il premio. */
 function ElaborazioniPremio() {
+  const qc = useQueryClient();
   const files = useQuery({ queryKey: ["premio-file"], queryFn: () => apiGet<string[]>("/premio/file") });
   if (!files.data?.length) return null;
   const scarica = async (nome: string) => {
     try {
       await apiDownload(`/premio/file/${encodeURIComponent(nome)}`, nome);
+      void qc.invalidateQueries({ queryKey: ["premio-registro"] });
     } catch (e) {
       toast.error(errorMessage(e, "Download non riuscito"));
     }
@@ -198,6 +262,7 @@ export default function Procedure() {
             <SocietaPremio />
             <ModelliPremio />
             <ElaborazioniPremio />
+            {me.data?.role === "admin" ? <RegistroPremio /> : null}
             <span className="mt-4 inline-block rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-medium text-amber-900">In preparazione</span>
           </div>
         )}

@@ -47,14 +47,15 @@ def lettera(d):
                     f"le assenze tutelate dalla legge (maternità, infortunio, permessi L. 104) e la <b>malattia fino a {FR} ore</b>. Non contano la malattia oltre {FR} ore "
                     "e le assenze non retribuite. Chi lavora part-time riceve il premio in proporzione alle ore.", S["p"]),
           Paragraph("La tua stima", S["h2"]),
-          Paragraph("Con i risultati di gennaio–ottobre 2026 la stima è la seguente. <b>È solo indicativa</b>: l'importo definitivo dipenderà dai risultati dell'intero "
+          Paragraph(f"Il monte premi di {eur(ap.MONTE)} si raggiunge per intero se i risultati migliorano del {ap.MIGL:.0%} rispetto alla base; con un miglioramento minore il premio è in proporzione. "
+                    "Ecco la tua stima con il monte pieno. <b>È solo indicativa</b>: l'importo definitivo dipenderà dai risultati dell'intero "
                     "periodo, dal confronto con il 2025 e dall'accordo aziendale.", S["p"]),
           box([["", "In denaro (in busta paga)", "In welfare"],
-               ["Premio lordo stimato", eur(L), eur(L)],
+               ["Premio lordo con il monte pieno", eur(L), eur(L)],
                [f"Contributi a tuo carico ({pct(ap.CDIP)})", "− " + eur(cdip), "nessuno"],
                [f"Imposta sostitutiva ({pct(ap.IMP)})", "− " + eur(imp), "nessuna"],
                ["Valore che ricevi", eur(net), eur(L)]], [70 * mm, 50 * mm, 50 * mm]),
-          Paragraph("Ore valide nel periodo: " + f"{d['ore']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".") + f" · quota del monte premi {pct(d['quota_ore'])} · risultati aziendali raggiunti {pct(ap.QUOTA)}.", S["s"]),
+          Paragraph("Ore valide nel periodo: " + f"{d['ore']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".") + f" · quota del monte premi {pct(d['quota_ore'])} · con metà del miglioramento il premio sarebbe {eur(d['scen'][0.5])}.", S["s"]),
           Paragraph("Denaro o welfare: cosa cambia", S["h2"]),
           Paragraph("<b>In denaro</b> il premio arriva in busta paga: si pagano i contributi e un'imposta ridotta all'1% (al posto delle normali aliquote IRPEF, "
                     "fino a 5.000 € e con reddito dell'anno precedente fino a 80.000 €). <b>In welfare</b> lo ricevi per intero, senza imposte né contributi, sotto forma di "

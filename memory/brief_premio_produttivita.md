@@ -105,3 +105,4 @@ Bozza dell'accordo → obiettivi e parametri → i responsabili inseriscono risu
 - Monte premi aziendale 5.000 € (erogato per intero al 100% degli obiettivi; quota aziendale max 100%), ripartito per ore valide (opzione C) tra gli aventi diritto.
 - 7 indicatori: VA/ora 25%, vendite/ora 10%, vendite PV/ora 10%, vendite lab/ora 10%, margine lab/ora 15%, margine PV/ora 15%, incidenza costo personale 15%.
 - Risultato gen-ott 2026: quota 34,17%, erogato 1.708,30 €.
+- Regola obiettivi (aggiornata): soglia = risultato base gen-ott 2026 (da sostituire con 2025); obiettivo = base x (1+30%) (incidenza: x(1-30%)); parametro "Miglioramento degli indicatori per il monte pieno" (env PREMIO_MIGL per rigenerare con 0.50). Documenti mostrano premio con monte pieno 5.000 EUR e scenari 50/75/100%; confronto regola 30% vs 50% in foglio Obiettivi e slide 6.

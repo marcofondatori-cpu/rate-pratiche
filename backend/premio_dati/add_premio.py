@@ -137,6 +137,7 @@ wp["A1"] = "Simulazione del premio di produttività 2026 · Bellagio due srl"; w
 note(wp, "A2", "PRIMA SIMULAZIONE, NON È UN CALCOLO DEFINITIVO. Le celle gialle sono modificabili: soglie e obiettivi sono valori di prova vicini ai risultati 2026, "
      "da sostituire con i dati 2025 e con quanto fissato nell'accordo aziendale. Per la tassazione agevolata serve un incremento misurabile rispetto al periodo precedente. "
      "Periodo misurato: gennaio–ottobre 2026.", 60, "L")
+MIGL = float(os.environ.get('PREMIO_MIGL', '0.30'))
 P = {}
 params = [("Monte premi aziendale (erogato per intero con il 100% degli obiettivi)", 5000, EUR), ("Ore di un tempo pieno nel periodo (172 × 10 mesi)", 1720, "#,##0"),
           ("Imposta sostitutiva sul premio (2026)", 0.01, PCT), ("Limite annuo premio agevolato", 5000, EUR),
@@ -144,7 +145,8 @@ params = [("Monte premi aziendale (erogato per intero con il 100% degli obiettiv
           ("Premio anche ai cessati nel periodo (Sì/No)", "No", None),
           ("Base del premio individuale (C / Lavorate / Retribuite)", "C", None),
           ("Franchigia di malattia che non riduce il premio (ore, opzione C)", 40, "#,##0"),
-          ("Ore lavorate di un tempo pieno nel periodo (dal consuntivo)", ORE_PIENE_LAV, "#,##0")]
+          ("Ore lavorate di un tempo pieno nel periodo (dal consuntivo)", ORE_PIENE_LAV, "#,##0"),
+          ("Miglioramento degli indicatori per il monte pieno (30% oppure 50%)", MIGL, PCT)]
 wp["A4"] = "Parametri"; wp["A4"].font = B
 for i, (lab, v, f) in enumerate(params, start=5):
     wp.cell(i, 1, lab); c = wp.cell(i, 4, v); c.fill = YEL
@@ -159,10 +161,10 @@ for a in json.load(open(os.path.join(D, "assenze_bellagio_due_2026.json"))):
 pr_max, ore_piene, imp_sost, c_dip, c_dit, cess = (P["Monte premi aziendale"], P["Ore di un tempo pieno nel periodo"],
                                                    P["Imposta sostitutiva sul premio"], P["Contributi a carico dipendente sul premio in denaro"],
                                                    P["Contributi a carico ditta sul premio in denaro"], P["Premio anche ai cessati nel periodo"])
-note(wp, "A15", "Fonte normativa da verificare con il consulente del lavoro: Legge di Bilancio 2026 (L. 199/2025) — imposta sostitutiva 1% per il 2026–2027, limite 5.000 €, "
+note(wp, "A16", "Fonte normativa da verificare con il consulente del lavoro: Legge di Bilancio 2026 (L. 199/2025) — imposta sostitutiva 1% per il 2026–2027, limite 5.000 €, "
      "reddito da lavoro dipendente dell'anno precedente non oltre 80.000 €. Il premio convertito in welfare è esente da imposte e contributi nei limiti di legge.", 45, "L")
 
-ri = 17
+ri = 18
 wp.cell(ri, 1, "Indicatori aziendali").font = B
 head(wp, ri + 1, ["Indicatore", "Peso", "Migliore se", "Soglia (0%)", "Obiettivo (100%)", "Risultato 2026", "Raggiungimento", "Quota"], 16)
 wp.column_dimensions["A"].width = 46
@@ -175,22 +177,22 @@ IND_PRIMA = [("Vendite per ora lavorata (totale)", 0.30, "più alto", 30.0, 33.0
              ("Incidenza del costo del personale sulle vendite", 0.20, "più basso", 0.52, 0.46, sintesi["inc"], PCT)]
 sintesi["va_ora"] = VA / H_LAV
 # soglie/obiettivi di prova per i reparti: soglia = risultato −5%, obiettivo = +8% (da sostituire con i dati 2025)
-PV_S, PV_O = round(sintesi["vph_neg"] * 0.95), round(sintesi["vph_neg"] * 1.08)
-LB_S, LB_O = round(sintesi["vph_lab"] * 0.95), round(sintesi["vph_lab"] * 1.08)
-ML_S, ML_O = round(sintesi["mlab_ora"] * 0.95, 1), round(sintesi["mlab_ora"] * 1.08, 1)
-MP_S, MP_O = round(sintesi["mpv_ora"] * 0.95, 1), round(sintesi["mpv_ora"] * 1.08, 1)
-ind = [("Valore aggiunto per ora lavorata", 0.25, "più alto", 12.0, 17.5, sintesi["va_ora"], EUR),
-       ("Vendite per ora lavorata (totale)", 0.10, "più alto", 33.0, 37.0, sintesi["vph"], EUR),
-       ("Vendite del punto vendita per ora lavorata del punto vendita", 0.10, "più alto", PV_S, PV_O, sintesi["vph_neg"], EUR),
-       ("Vendite del laboratorio (fatture + senza glutine) per ora lavorata del laboratorio", 0.10, "più alto", LB_S, LB_O, sintesi["vph_lab"], EUR),
-       ("Margine del laboratorio (vendite − materie prime) per ora lavorata del laboratorio", 0.15, "più alto", ML_S, ML_O, sintesi["mlab_ora"], EUR),
-       ("Margine del punto vendita (corrispettivi − merci c/vendite) per ora lavorata del PV", 0.15, "più alto", MP_S, MP_O, sintesi["mpv_ora"], EUR),
-       ("Incidenza del costo del personale a consuntivo sulle vendite", 0.15, "più basso", 0.53, 0.47, sintesi["inc"], PCT)]
+# Regola: soglia (0%) = risultato di base (gen–ott 2026, da sostituire con il 2025); monte pieno (100%) con gli indicatori migliorati di MIGL
+_b = lambda k: round(sintesi[k], 4)  # noqa: E731
+_IND = [("Valore aggiunto per ora lavorata", 0.25, "più alto", "va_ora", EUR),
+        ("Vendite per ora lavorata (totale)", 0.10, "più alto", "vph", EUR),
+        ("Vendite del punto vendita per ora lavorata del punto vendita", 0.10, "più alto", "vph_neg", EUR),
+        ("Vendite del laboratorio (fatture + senza glutine) per ora lavorata del laboratorio", 0.10, "più alto", "vph_lab", EUR),
+        ("Margine del laboratorio (vendite − materie prime) per ora lavorata del laboratorio", 0.15, "più alto", "mlab_ora", EUR),
+        ("Margine del punto vendita (corrispettivi − merci c/vendite) per ora lavorata del PV", 0.15, "più alto", "mpv_ora", EUR),
+        ("Incidenza del costo del personale a consuntivo sulle vendite", 0.15, "più basso", "inc", PCT)]
+ind = [(n, w, dz, _b(k), round(_b(k) * (1 + MIGL) if dz == "più alto" else _b(k) * (1 - MIGL), 4), sintesi[k], f) for (n, w, dz, k, f) in _IND]
 for j, (n, w, dirz, s, o, res, f) in enumerate(ind):
     r = ri + 2 + j
     wp.append([]) if False else None
     for col, v in enumerate([n, w, dirz, s, o, round(res, 4)], start=1): wp.cell(r, col, v)
-    for col in (2, 4, 5): wp.cell(r, col).fill = YEL
+    wp.cell(r, 5, f"=D{r}*(1{'+' if dirz == 'più alto' else '-'}{P['Miglioramento degli indicatori per il monte pieno']})")  # obiettivo = base ± miglioramento
+    for col in (2, 4): wp.cell(r, col).fill = YEL
     wp.cell(r, 2).number_format = "0%"; wp.cell(r, 4).number_format = f; wp.cell(r, 5).number_format = f; wp.cell(r, 6).number_format = f
     wp.cell(r, 7, f"=MAX(0,MIN(1.2,IF(C{r}=\"più basso\",(D{r}-F{r})/(D{r}-E{r}),(F{r}-D{r})/(E{r}-D{r}))))").number_format = PCT
     wp.cell(r, 8, f"=B{r}*G{r}").number_format = PCT
@@ -199,7 +201,7 @@ wp.cell(rq, 1, "Quota aziendale raggiunta (somma pesata, massimo 100%)").font = 
 wp.cell(rq, 2, f"=SUM(B{ri+2}:B{rq-1})").number_format = "0%"
 wp.cell(rq, 8, f"=MIN(1,SUM(H{ri+2}:H{rq-1}))").number_format = PCT; wp.cell(rq, 8).font = B
 quota = f"$H${rq}"
-note(wp, f"A{rq+1}", "Indicatori calcolati sulle ore effettivamente lavorate e sul costo del personale a consuntivo (con ratei). Valore aggiunto per ora: obiettivo 17,50 €, circa il costo del personale per ora lavorata (17,40 €), cioè il punto in cui il lavoro ripaga il proprio costo. Margini per ora: laboratorio = (fatture + senza glutine − materie prime) / ore del laboratorio; PV = (corrispettivi − merci c/vendite) / ore del PV. Raggiungimento del singolo indicatore: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120% (compensa gli altri indicatori). La quota aziendale ha un massimo del 100%: il monte premi erogato non supera mai 5.000 €. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
+note(wp, f"A{rq+1}", "Indicatori calcolati sulle ore effettivamente lavorate e sul costo del personale a consuntivo (con ratei). Soglia (0%) = risultato di base gen–ott 2026 (da sostituire con il 2025); obiettivo (100%, monte pieno 5.000 €) = base migliorata della percentuale del parametro (30% oppure 50%; per l’incidenza del costo del personale = base ridotta). Margini per ora: laboratorio = (fatture + senza glutine − materie prime) / ore del laboratorio; PV = (corrispettivi − merci c/vendite) / ore del PV. Raggiungimento del singolo indicatore: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120% (compensa gli altri indicatori). La quota aziendale ha un massimo del 100%: il monte premi erogato non supera mai 5.000 €. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
 
 # premi per dipendente
 rd = rq + 3

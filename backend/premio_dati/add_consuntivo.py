@@ -172,13 +172,15 @@ while sim.cell(rr, 4).value is not None: par[sim.cell(rr, 1).value.split(" (")[0
 rr = next(x for x in range(rr, rr + 30) if sim.cell(x, 1).value == "Indicatore") + 1; q = 0
 while sim.cell(rr, 1).value and not str(sim.cell(rr, 1).value).startswith("Quota aziendale"):
     _n, w_, dz, s_, o_, res = (sim.cell(rr, c).value for c in range(1, 7))
+    if isinstance(o_, str):
+        _m = par.get("Miglioramento degli indicatori per il monte pieno", 0.30); o_ = s_ * (1 + _m) if dz == "più alto" else s_ * (1 - _m)
     q += w_ * max(0, min(1.2, (s_ - res) / (s_ - o_) if dz == "più basso" else (res - s_) / (o_ - s_))); rr += 1
 q = min(1, q); PM = par["Monte premi aziendale"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]; FRC = par["Franchigia di malattia che non riduce il premio"]
 hdr = next(x for x in range(rr, rr + 10) if sim.cell(x, 1).value == "Dipendente")
 wa = wb.create_sheet("Assenze per dipendente", 3)
 wa["A1"] = "Ore pagate ma non lavorate per dipendente (gen–ott 2026) e effetto sul premio"; wa["A1"].font = Font(bold=True, size=13)
 wa["A2"] = ("Ore pagate = ore retribuite nei cedolini; ore lavorate = consuntivo TeamSystem. La differenza comprende ferie, permessi, festività, malattia e altre assenze retribuite "
-            f"(il dettaglio per tipo è nei cedolini). Premio calcolato con la quota aziendale della simulazione ({q:.1%}) e monte premi {PM:,.0f} € ripartito in proporzione alle ore di ciascuna base.").replace(",", ".")
+            f"(il dettaglio per tipo è nei cedolini). Premio calcolato con il monte pieno di {PM:,.0f} € (obiettivi raggiunti), ripartito in proporzione alle ore di ciascuna base.").replace(",", ".")
 wa["A2"].alignment = Alignment(wrap_text=True); wa.merge_cells("A2:J2"); wa.row_dimensions[2].height = 45
 hh = ["Dipendente", "Reparto", "Ore pagate", "Ore lavorate", "Ore non lavorate", "% non lavorate", "Cessato", "Premio su ore lavorate", "Premio su ore pagate", "Differenza",
       "Ferie, ROL, festività", "Malattia", "Altre non retribuite", "Premio opzione C"]
@@ -191,7 +193,7 @@ while sim.cell(y, 1).value and sim.cell(y, 1).value != "Totale":
     _orr, _ol = sim.cell(y, 13).value or 0, sim.cell(y, 14).value or 0; _t, _m = sim.cell(y, 17).value or 0, sim.cell(y, 18).value or 0
     if _ok(sim.cell(y, 6).value): _rows.append((_ol, _orr, min(_orr, _ol + _t + min(_m, FRC))))
     y += 1
-SL, SR, SC = (sum(r[k] for r in _rows) or 1 for k in range(3)); ER = PM * q
+SL, SR, SC = (sum(r[k] for r in _rows) or 1 for k in range(3)); ER = PM  # confronto tra le basi con il monte pieno
 while sim.cell(x, 1).value and sim.cell(x, 1).value != "Totale":
     nome, _cf, rep, _o, _q, cess = (sim.cell(x, c).value for c in range(1, 7)); orr, olav = sim.cell(x, 13).value or 0, sim.cell(x, 14).value or 0
     ok = _ok(cess)

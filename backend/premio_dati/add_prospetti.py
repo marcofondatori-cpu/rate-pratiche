@@ -21,6 +21,7 @@ while ws.cell(r, 4).value is not None:
     par[ws.cell(r, 1).value.split(" (")[0]] = ws.cell(r, 4).value; r += 1
 BASE = par.get("Base del premio individuale", "Retribuite"); ORE_PL = par.get("Ore lavorate di un tempo pieno nel periodo", 0)
 FR = par.get("Franchigia di malattia che non riduce il premio", 0)
+MIGL = par.get("Miglioramento degli indicatori per il monte pieno", 0.30)
 MONTE, ORE_P, IMP, LIM, CDIP, CDIT, CESS = (par["Monte premi aziendale"], par["Ore di un tempo pieno nel periodo"],
                                            par["Imposta sostitutiva sul premio"], par["Limite annuo premio agevolato"],
                                            par["Contributi a carico dipendente sul premio in denaro"], par["Contributi a carico ditta sul premio in denaro"],
@@ -29,6 +30,8 @@ ind = []
 r = next(x for x in range(r, r + 30) if ws.cell(x, 1).value == "Indicatore") + 1
 while ws.cell(r, 1).value and not str(ws.cell(r, 1).value).startswith("Quota aziendale"):
     n, w, dz, s, o, res = (ws.cell(r, c).value for c in range(1, 7))
+    if isinstance(o, str):  # obiettivo come formula: base ± miglioramento
+        o = s * (1 + MIGL) if dz == "più alto" else s * (1 - MIGL)
     x = (s - res) / (s - o) if dz == "più basso" else (res - s) / (o - s)
     ind.append((n, w, dz, s, o, res, max(0, min(1.2, x)))); r += 1
 QUOTA = min(1, sum(i[1] * i[6] for i in ind))
@@ -47,7 +50,9 @@ ORE_TOT = sum(d["ore"] for d in dip if d["ok"])  # ore valide di tutti gli avent
 EROGATO = MONTE * QUOTA
 for d in dip:
     d["quota_ore"] = d["ore"] / ORE_TOT if d["ok"] else 0
-    d["lordo"] = min(LIM, EROGATO * d["quota_ore"])
+    d["lordo_oggi"] = min(LIM, EROGATO * d["quota_ore"])
+    d["scen"] = {q: min(LIM, MONTE * q * d["quota_ore"]) for q in (0.5, 0.75, 1.0)}
+    d["lordo"] = d["scen"][1.0]  # nei documenti: premio con il monte pieno (obiettivi raggiunti)
 PMAX = max(d["lordo"] for d in dip) / QUOTA if QUOTA else 0  # premio di chi ha più ore valide con il 100% degli obiettivi
 
 eur = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
@@ -85,7 +90,11 @@ def pagina(d):
     rows.append(["Quota aziendale raggiunta", "", "", "", "", pct(QUOTA)])
     el.append(tab(rows, [70 * mm, 14 * mm, 22 * mm, 22 * mm, 22 * mm, 22 * mm], bold_last=True))
     el += [Paragraph("Calcolo del premio", st["h"]),
-           Paragraph(f"Monte premi {eur(MONTE)} × quota aziendale {pct(QUOTA)} = monte erogato {eur(EROGATO)} × quota del monte {pct(d['quota_ore'])} = <b>premio lordo {eur(L)}</b>", st["p"])]
+           Paragraph(f"Monte premi {eur(MONTE)} × quota aziendale raggiunta × quota del monte {pct(d['quota_ore'])}. Il monte pieno si raggiunge con gli indicatori migliorati del "
+                     f"{MIGL:.0%} rispetto alla base; con i risultati di base la quota è {pct(QUOTA)}.", st["p"]), Spacer(1, 3),
+           tab([["Miglioramento degli indicatori", "Quota aziendale", "Premio lordo"]] +
+               [[("+" + f"{q * MIGL * 100:.1f}%").replace(".", ","), f"{q:.0%}", eur(d["scen"][q])] for q in (0.5, 0.75, 1.0)], [70 * mm, 50 * mm, 55 * mm]),
+           Paragraph(f"Nella tabella seguente: premio con il monte pieno, <b>{eur(L)}</b> lordi.", st["p"])]
     if d["cess"] == "Sì" and CESS != "Sì":
         el.append(Paragraph("Rapporto di lavoro cessato nel periodo: con le regole della simulazione il premio non spetta (da decidere nell'accordo aziendale).", st["p"]))
     el += [Paragraph("In denaro o in welfare", st["h"])]

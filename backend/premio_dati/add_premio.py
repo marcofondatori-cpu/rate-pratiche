@@ -25,12 +25,11 @@ def note(ws, cell, text, h=45, last="J"):
     ws.merge_cells(f"{cell}:{last}{ws[cell].row}"); ws.row_dimensions[ws[cell].row].height = h
 
 
+LAB = ("GORI", "BARRICATI", "CAPECCHI", "HARTAN")  # indicati dall'azienda: laboratorio; tutti gli altri = punto vendita
+
+
 def reparto(r):
-    rep = (r["Reparto"] or "").strip().lower()
-    if rep == "laboratorio": return "Laboratorio"
-    if rep == "operativo": return "Negozio"
-    if (r["Qualifica"] or "").lower().startswith("impiegato"): return "Ufficio"
-    return "Negozio"  # senza centro di costo nel cedolino: assegnato al negozio (da confermare)
+    return "Laboratorio" if (r["Dipendente"] or "").upper().split()[0] in LAB else "Negozio"
 
 
 wb = openpyxl.load_workbook(XL)
@@ -41,7 +40,11 @@ righe = [dict(zip([c.value for c in cm[1]], [c.value for c in r])) for r in cm.i
 for r in righe:
     r["costo"] = (r["Totale lordo"] or 0) + (r["TFR del mese"] or 0) + (r["Contributi a carico ditta (INPS+INAIL)"] or 0)
     r["rep"] = reparto(r); r["ore"] = r["Ore retribuite (INPS)"] or 0
-cont = json.load(open(os.path.join(D, "contabilita_bellagio_due_2026.json")))
+cont = json.load(open(os.path.join(D, "contabilita_completa_bellagio_due_2026.json")))
+# corrispettivi senza glutine dagli incassi analitici (netto IVA 10%): vanno al laboratorio
+_inc = json.load(open(os.path.join(D, "incassi_bellagio_due_2026.json")))
+GF = {x["mese"]: sum(v for k, v in x["categorie"].items() if "S.G." in k) / 1.10 for x in _inc}
+GF_RATIO = {x["mese"]: (sum(v for k, v in x["categorie"].items() if "S.G." in k) / sum(x["categorie"].values())) for x in _inc}  # quota S.G. sulle categorie
 num = lambda s: float(s.replace(".", "").replace(",", ".")) if s else 0.0  # noqa: E731
 periodi, prev, pm = [], {}, 0
 for k in sorted(cont, key=int):
@@ -51,18 +54,24 @@ for k in sorted(cont, key=int):
 # ---------- Laboratorio e negozio
 ws = wb.create_sheet("Laboratorio e negozio", 3)
 ws["A1"] = "Produttività per reparto · Bellagio due srl · 2026"; ws["A1"].font = Font(bold=True, size=13)
-note(ws, "A2", "Laboratorio = dipendenti con centro di costo LABORATORIO nel cedolino; vendite = forniture fatturate a Pasticciando srl e ai punti vendita di Bellagio srl. "
-     "Negozio = centro di costo OPERATIVO (e chi non ha il centro di costo nel cedolino, da confermare); vendite = corrispettivi + fatture a clienti terzi. "
-     "Ufficio (impiegato) escluso dai due reparti. Attenzione: il laboratorio produce anche ciò che vende il negozio, quindi le sue vendite per ora sono sottostimate.", 70)
-head(ws, 4, ["Periodo", "Ore laboratorio", "Vendite laboratorio", "Vendite per ora lab.", "Costo per ora lab.", "Ore negozio", "Vendite negozio",
-             "Vendite per ora negozio", "Costo per ora negozio", "Ore ufficio"])
-tot = defaultdict(float); sintesi = {}
+note(ws, "A2", "Ripartizione indicata dall'azienda. LABORATORIO = Gori, Barricati, Capecchi, Hartan; vendite = fatture alle società del gruppo (Pasticciando, Bellagio srl) "
+     "+ corrispettivi senza glutine (dagli incassi di cassa, netto IVA); costo = materie prime (conti 66/05). PUNTO VENDITA = tutti gli altri dipendenti; vendite = corrispettivi "
+     "(senza il senza glutine) + merci c/vendite; costo = merci c/acquisti food e beverage (conti 66/25), da confrontare con i corrispettivi. "
+     "Materie di consumo e altri acquisti (66/20, 66/30) restano comuni.", 70)
+head(ws, 4, ["Periodo", "Ore laboratorio", "Vendite laboratorio", "Vendite per ora lab.", "Costo per ora lab.", "Ore punto vendita", "Vendite punto vendita",
+             "Vendite per ora PV", "Costo per ora PV", "Ore ufficio"])
+
+tot = defaultdict(float); sintesi = {}; MARG = []
 for (m1, m2, dl) in periodi:
     pr = [r for r in righe if m1 <= r["Mese"] <= m2]
     h = {k: sum(r["ore"] for r in pr if r["rep"] == k) for k in ("Laboratorio", "Negozio", "Ufficio")}
     c = {k: sum(r["costo"] for r in pr if r["rep"] == k) for k in ("Laboratorio", "Negozio")}
-    v_lab = sum(dl.get(a, 0) for a in ("58/05/504", "58/05/505", "58/05/506", "58/05/507"))
-    v_neg = sum(dl.get(a, 0) for a in ("58/05/501", "58/05/502", "58/05/010"))
+    gf = sum(GF.get(m, 0) for m in range(m1, m2 + 1))
+    v_lab = sum(dl.get(a, 0) for a in ("58/05/504", "58/05/505", "58/05/506", "58/05/507")) + gf
+    v_neg = sum(dl.get(a, 0) for a in ("58/05/501", "58/05/502", "58/05/010")) - gf
+    mp, me = dl.get("66/05/***", 0), dl.get("66/25/***", 0)
+    for k, v in (("mp", mp), ("me", me), ("gf", gf)): tot[k] += v
+    MARG.append((MESI[m1 - 1] + ("" if m1 == m2 else "–" + MESI[m2 - 1]), v_lab, mp, v_neg, me, h["Laboratorio"], h["Negozio"], gf))
     for k, v in (("hl", h["Laboratorio"]), ("hn", h["Negozio"]), ("hu", h["Ufficio"]), ("vl", v_lab), ("vn", v_neg), ("cl", c["Laboratorio"]), ("cn", c["Negozio"])): tot[k] += v
     ws.append([MESI[m1 - 1] + ("" if m1 == m2 else "–" + MESI[m2 - 1]), round(h["Laboratorio"], 1), round(v_lab, 2), round(v_lab / h["Laboratorio"], 2),
                round(c["Laboratorio"] / h["Laboratorio"], 2), round(h["Negozio"], 1), round(v_neg, 2), round(v_neg / h["Negozio"], 2),
@@ -86,19 +95,37 @@ hl = sum(v for cf, v in ORE_LAV.items() if any(cf_nome[n] == cf and rep_nome[n] 
 hn = sum(v for cf, v in ORE_LAV.items() if any(cf_nome[n] == cf and rep_nome[n] == "Negozio" for n in cf_nome))
 H_LAV = sum(ORE_LAV.values()); VEND = tot["vl"] + tot["vn"]
 sintesi_retr = dict(sintesi)
-sintesi = {"vph": VEND / H_LAV, "vph_neg": tot["vn"] / hn, "vph_lab_tot": VEND / hl, "inc": COSTO_CONS / VEND, "cp_ora": COSTO_CONS / H_LAV}
+sintesi = {"vph": VEND / H_LAV, "vph_neg": tot["vn"] / hn, "vph_lab": tot["vl"] / hl, "vph_lab_tot": VEND / hl, "inc": COSTO_CONS / VEND, "cp_ora": COSTO_CONS / H_LAV}
+print("SINTESI", {k: round(v, 3) for k, v in sintesi.items()}, "hl", round(hl, 1), "hn", round(hn, 1))
 ORE_PIENE_LAV = round(max(ORE_LAV.values()) / 10) * 10
+# margini per reparto
+rm = ws.max_row + 2
+ws.cell(rm, 1, "Margine per reparto (vendite − costo della merce)").font = B
+head(ws, rm + 1, ["Periodo", "Vendite laboratorio", "di cui senza glutine", "Materie prime (66/05)", "Margine laboratorio", "Margine lab. per ora", "Vendite PV",
+                  "Merci c/acquisti (66/25)", "Margine PV", "Margine PV per ora"])
+tm = [0.0] * 7
+for (n, vl, mp, vn, me, hl_, hn_, gf) in MARG:
+    ws.append([n, round(vl, 2), round(gf, 2), round(mp, 2), round(vl - mp, 2), round((vl - mp) / hl_, 2), round(vn, 2), round(me, 2), round(vn - me, 2), round((vn - me) / hn_, 2)])
+    for i, v in enumerate((vl, gf, mp, vn, me, hl_, hn_)): tm[i] += v
+ws.append(["Gen–Ott", round(tm[0], 2), round(tm[1], 2), round(tm[2], 2), round(tm[0] - tm[2], 2), round((tm[0] - tm[2]) / tm[5], 2), round(tm[3], 2), round(tm[4], 2),
+           round(tm[3] - tm[4], 2), round((tm[3] - tm[4]) / tm[6], 2)])
+for r in ws.iter_rows(min_row=rm + 2, max_row=ws.max_row):
+    for c in r[1:]: c.number_format = '#,##0.00 €' if c.column in (6, 10) else '#,##0 €'
+for c in range(1, 11): ws.cell(ws.max_row, c).font = B
+MARGINI = {"lab": tm[0] - tm[2], "pv": tm[3] - tm[4], "ml_pct": (tm[0] - tm[2]) / tm[0], "mp_pct": (tm[3] - tm[4]) / tm[3]}
+sintesi["mlab_ora"] = MARGINI["lab"] / hl; sintesi["mpv_ora"] = MARGINI["pv"] / hn
+print("MARGINI", {k: round(v, 3) for k, v in MARGINI.items()}, "per ora lav", round(sintesi["mlab_ora"], 2), round(sintesi["mpv_ora"], 2))
 r0 = ws.max_row + 2
 ws.cell(r0, 1, "Ore per reparto e mese").font = B
-head(ws, r0 + 1, ["Mese", "Ore laboratorio", "Ore negozio", "Ore ufficio", "Persone laboratorio", "Persone negozio", "Incassi negozio (netto IVA)",
-                  "Vendite per ora negozio", "Vendite totali per ora laboratorio"])
+head(ws, r0 + 1, ["Mese", "Ore laboratorio", "Ore negozio", "Ore ufficio", "Persone laboratorio", "Persone negozio", "Incassi PV senza S.G. (netto IVA)",
+                  "Vendite per ora PV", "Vendite totali per ora laboratorio"])
 _ip = os.path.join(D, "incassi_bellagio_due_2026.json")
 INC = {x["mese"]: x["totale_ivato"] / 1.10 for x in json.load(open(_ip))} if os.path.exists(_ip) else {}
 VM = {r[0].value: r[6].value for r in wb["Vendite mensili"].iter_rows(min_row=5, max_row=16) if isinstance(r[6].value, (int, float))}
 for m in range(1, 11):
     pr = [r for r in righe if r["Mese"] == m]
     hl, hn, hu = (round(sum(r["ore"] for r in pr if r["rep"] == k), 1) for k in ("Laboratorio", "Negozio", "Ufficio"))
-    inc = INC.get(m); vt = VM.get(MESI[m - 1])
+    inc = (INC.get(m) or 0) - GF.get(m, 0) or None; vt = VM.get(MESI[m - 1])
     ws.append([MESI[m - 1], hl, hn, hu] + [sum(1 for r in pr if r["rep"] == k and r["ore"]) for k in ("Laboratorio", "Negozio")]
               + [round(inc, 2) if inc else None, round(inc / hn, 2) if inc and hn else None, round(vt / hl, 2) if vt and hl else None])
     for c in (7, 8, 9): ws.cell(ws.max_row, c).number_format = EUR
@@ -147,10 +174,13 @@ IND_PRIMA = [("Vendite per ora lavorata (totale)", 0.30, "più alto", 30.0, 33.0
              ("Vendite totali per ora del laboratorio (produce per negozio e forniture)", 0.20, "più alto", 52.0, 58.0, sintesi["vph_lab_tot"], EUR),
              ("Incidenza del costo del personale sulle vendite", 0.20, "più basso", 0.52, 0.46, sintesi["inc"], PCT)]
 sintesi["va_ora"] = VA / H_LAV
+# soglie/obiettivi di prova per i reparti: soglia = risultato −5%, obiettivo = +8% (da sostituire con i dati 2025)
+PV_S, PV_O = round(sintesi["vph_neg"] * 0.95), round(sintesi["vph_neg"] * 1.08)
+LB_S, LB_O = round(sintesi["vph_lab"] * 0.95), round(sintesi["vph_lab"] * 1.08)
 ind = [("Valore aggiunto per ora lavorata", 0.30, "più alto", 12.0, 17.5, sintesi["va_ora"], EUR),
        ("Vendite per ora lavorata (totale)", 0.20, "più alto", 33.0, 37.0, sintesi["vph"], EUR),
-       ("Vendite del negozio per ora lavorata del negozio", 0.20, "più alto", 50.0, 58.0, sintesi["vph_neg"], EUR),
-       ("Vendite totali per ora lavorata del laboratorio (produce per negozio e forniture)", 0.15, "più alto", 58.0, 64.0, sintesi["vph_lab_tot"], EUR),
+       ("Vendite del punto vendita per ora lavorata del punto vendita", 0.20, "più alto", PV_S, PV_O, sintesi["vph_neg"], EUR),
+       ("Vendite del laboratorio (fatture + senza glutine) per ora lavorata del laboratorio", 0.15, "più alto", LB_S, LB_O, sintesi["vph_lab"], EUR),
        ("Incidenza del costo del personale a consuntivo sulle vendite", 0.15, "più basso", 0.53, 0.47, sintesi["inc"], PCT)]
 for j, (n, w, dirz, s, o, res, f) in enumerate(ind):
     r = ri + 2 + j

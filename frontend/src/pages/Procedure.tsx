@@ -2,7 +2,10 @@ import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Award, CalendarClock, ExternalLink } from "lucide-react";
 import { apiBlobUrl, apiGet } from "@/lib/api";
-import type { LogoInfo, Me } from "@/lib/types";
+import { formatEuro } from "@/lib/format";
+import type { DecadenzaItem, LogoInfo, Me, Riepilogo } from "@/lib/types";
+
+const STAFF = ["admin", "collaboratore", "collaboratore_limitato", "consultazione"];
 
 export const CHIAVE_PROCEDURA = "procedura-scelta";
 
@@ -16,6 +19,11 @@ export default function Procedure() {
     queryFn: async () => ((await apiGet<LogoInfo>("/studio/logo-info")).presente ? apiBlobUrl("/studio/logo") : null),
     staleTime: Infinity,
   });
+  const staff = STAFF.includes(me.data?.role ?? "");
+  const riepilogo = useQuery({ queryKey: ["riepilogo"], queryFn: () => apiGet<Riepilogo>("/scadenze/riepilogo"), enabled: staff });
+  const decadenze = useQuery({ queryKey: ["decadenza"], queryFn: () => apiGet<DecadenzaItem[]>("/decadenza"), enabled: staff });
+  // a rischio = pratiche non ancora decadute (le decadute sono già perse)
+  const rischio = (decadenze.data ?? []).filter((d) => d.livello === "attenzione").length;
   const entra = () => {
     sessionStorage.setItem(CHIAVE_PROCEDURA, "scadenziario");
     navigate("/", { state: { scelto: Date.now() } });
@@ -38,6 +46,28 @@ export default function Procedure() {
           <span className="grid size-11 place-items-center rounded-lg bg-[#0F2942] text-white"><CalendarClock className="size-5" /></span>
           <h2 className="mt-4 font-heading text-lg font-semibold">Scadenziario rate fiscali</h2>
           <p className="mt-1 text-sm text-muted-foreground">Clienti, avvisi bonari, cartelle, rottamazioni, piani rateali, pagamenti e decadenze.</p>
+          {staff ? (
+            <div className="mt-4 grid grid-cols-2 gap-3" data-testid="procedura-scadenziario-anteprima">
+              <div className="rounded-lg bg-sky-50 p-3">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-sky-800">Prossimi 7 giorni</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900" data-testid="anteprima-rate-settimana">
+                  {riepilogo.data ? `${riepilogo.data.rate_7_giorni} ${riepilogo.data.rate_7_giorni === 1 ? "rata" : "rate"}` : "…"}
+                </p>
+                <p className="text-xs tabular-nums text-muted-foreground" data-testid="anteprima-importo-settimana">
+                  {riepilogo.data ? formatEuro(riepilogo.data.totale_7_giorni) : ""}
+                </p>
+              </div>
+              <div className={`rounded-lg p-3 ${rischio > 0 ? "bg-rose-50" : "bg-emerald-50"}`}>
+                <p className={`text-[11px] font-semibold uppercase tracking-wide ${rischio > 0 ? "text-rose-800" : "text-emerald-800"}`}>A rischio decadenza</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-slate-900" data-testid="anteprima-pratiche-rischio">
+                  {decadenze.data ? `${rischio} ${rischio === 1 ? "pratica" : "pratiche"}` : "…"}
+                </p>
+                <p className="text-xs tabular-nums text-muted-foreground" data-testid="anteprima-rate-ritardo">
+                  {riepilogo.data ? `${riepilogo.data.rate_in_ritardo} rate in ritardo` : ""}
+                </p>
+              </div>
+            </div>
+          ) : null}
           <span className="mt-4 inline-flex items-center gap-1 text-sm font-medium text-sky-700">Entra <ArrowRight className="size-4 transition-transform duration-200 group-hover:translate-x-0.5" /></span>
         </button>
         {link ? (

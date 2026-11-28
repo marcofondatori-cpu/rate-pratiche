@@ -143,3 +143,12 @@
     @apply font-heading;
   }
 }
+
+@keyframes demo-drop {
+  from { opacity: 0; transform: translateY(-28px) scale(0.9); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+@keyframes demo-bar {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

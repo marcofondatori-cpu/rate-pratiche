@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import PageHeader from "@/components/PageHeader";
+import CodiciSconto from "@/components/CodiciSconto";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { apiGet } from "@/lib/api";
 import { formatData } from "@/lib/format";
@@ -46,6 +47,7 @@ export default function Piattaforma() {
           </TableBody>
         </Table>
       </div>
+      <CodiciSconto />
     </div>
   );
 }

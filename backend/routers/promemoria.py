@@ -13,7 +13,7 @@ from pymongo.errors import DuplicateKeyError
 
 from lib.auth import require_role, require_staff, require_studio_completo
 from lib.dates import today_iso
-from lib.avvisi import avvisi_fine_prova
+from lib.avvisi import avvisi_fine_prova, riepilogo_mensile
 from lib.db import db, imposta_studio, raw_db
 from lib.promemoria import esegui_promemoria
 from lib.google import CAL_NOME, SHEET_TITOLO, calendar_attivo, sheets_attivo, sincronizza_calendario, sincronizza_sheets
@@ -88,6 +88,36 @@ async def _run_daily(day: str) -> None:
         logger.exception("promemoria %s fallito", day)
         # libera la chiave del giorno (senza cancellare nulla) per permettere un nuovo tentativo
         await db.cron_runs.update_one({"key": f"promemoria-{day}"}, {"$set": {"key": f"promemoria-{day}-fallito-{uuid.uuid4()}"}})
+
+
+async def _run_mensile(mese: str) -> None:
+    try:
+        await riepilogo_mensile(today_iso())
+    except Exception:
+        logger.exception("riepilogo mensile %s fallito", mese)
+        await db.cron_runs.update_one({"key": f"riepilogo-{mese}"}, {"$set": {"key": f"riepilogo-{mese}-fallito-{uuid.uuid4()}"}})
+
+
+@router.post("/cron/riepilogo-mensile", status_code=202)
+async def cron_riepilogo_mensile(request: Request):
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    secret = os.environ.get("WEBHOOK_CRON_SECRET", "")
+    auth = request.headers.get("authorization", "")
+    token = auth[7:] if auth.lower().startswith("bearer ") else ""
+    if not secret or not token or not hmac.compare_digest(token.encode(), secret.encode()):
+        return JSONResponse(status_code=401, content={"detail": "unauthorized"})
+    try:
+        env = _Envelope(**(await request.json()))
+    except Exception:
+        return JSONResponse(status_code=400, content={"detail": "invalid body"})
+    run_id = request.headers.get("x-webhook-id") or env.run_id or str(uuid.uuid4())
+    mese = today_iso()[:7]
+    try:  # idempotenza: un solo riepilogo al mese
+        await db.cron_runs.insert_one({"key": f"riepilogo-{mese}", "run_id": run_id, "at": datetime.now(timezone.utc)})
+    except DuplicateKeyError:
+        return {"status": "duplicate"}
+    _bg(_run_mensile(mese))
+    return {"status": "accepted"}
 
 
 @router.post("/cron/promemoria", status_code=202)

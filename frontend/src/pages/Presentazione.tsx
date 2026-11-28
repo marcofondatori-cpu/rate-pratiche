@@ -1,6 +1,7 @@
 import { Link } from "react-router-dom";
 import { ArrowRight, BellRing, ChevronDown, CalendarCheck2, Check, FileScan, FileText, Landmark, Lock, ShieldAlert, Users } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
+import DemoImportazione from "@/components/DemoImportazione";
 import { GIORNI_PROVA, PREZZO_MENSILE, STUDIO_NAME } from "@/lib/studio";
 
 const FUNZIONI = [
@@ -86,6 +87,14 @@ export default function Presentazione() {
               <BellRing className="mb-1 size-4 text-sky-400" /> Promemoria inviato a 3 referenti alle 8:00
             </div>
           </div>
+        </div>
+      </section>
+
+      <section className="border-b bg-slate-50" data-testid="presentazione-demo">
+        <div className="mx-auto max-w-6xl px-5 py-20">
+          <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-700">Come funziona</p>
+          <h2 className="mt-2 max-w-2xl font-heading text-3xl font-bold tracking-tight">Dal PDF dell'Agenzia al piano rateale in meno di un minuto.</h2>
+          <div className="mt-10"><DemoImportazione /></div>
         </div>
       </section>
 

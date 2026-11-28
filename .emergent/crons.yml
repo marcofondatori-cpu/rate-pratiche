@@ -7,3 +7,10 @@ crons:
     endpoint: "{{BASE_URL}}/api/cron/promemoria"
     method: POST
     enabled: true
+  - name: riepilogo-abbonati
+    description: "Il primo di ogni mese: al titolare il riepilogo di studi abbonati, in prova e incassi del mese prima"
+    cron: "0 7 1 * *"
+    # Cron endpoints must ack 2xx immediately; enqueue/background the actual work.
+    endpoint: "{{BASE_URL}}/api/cron/riepilogo-mensile"
+    method: POST
+    enabled: true

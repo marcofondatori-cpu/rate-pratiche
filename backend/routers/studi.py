@@ -17,7 +17,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, require_platform, require_role
 from lib.db import raw_db
-from models.schemas import CheckoutIn, CheckoutOut, StatoPagamento, StudioIn, StudioInfo, StudioPiattaforma
+from models.schemas import CodiceSconto, CodiceScontoIn, CheckoutIn, CheckoutOut, StatoPagamento, StudioIn, StudioInfo, StudioPiattaforma
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -98,6 +98,7 @@ async def checkout(body: CheckoutIn, member: dict = Depends(_admin_proprio_studi
         metadata={"studio_id": studio["id"], "user_id": member["user_id"], "lookup_key": PREZZO},
         subscription_data={"metadata": {"studio_id": studio["id"]}, **_fine_prova(studio)},
         customer_email=member.get("email") or None,
+        allow_promotion_codes=True,  # codici sconto creati dal titolare in "Studi abbonati"
     )
     try:
         session = await run_in_threadpool(lambda: stripe.checkout.Session.create(**kwargs, managed_payments={"enabled": True}))
@@ -197,6 +198,58 @@ async def stripe_webhook(request: Request):
             await raw_db.studi.update_one({"id": prima["id"]}, {"$set": {"disdetta_richiesta": True}})
             await notifica_titolare("disdetto", prima, "Disdetta richiesta: resta attivo fino alla fine del periodo pagato")
     return {"status": "ok"}
+
+
+# ---------- Codici sconto (titolare della piattaforma) ----------
+def _codice_out(pc) -> CodiceSconto:
+    c = pc.coupon if hasattr(pc, "coupon") else pc["promotion"]["coupon"]
+    c = c if not isinstance(c, str) else stripe.Coupon.retrieve(c)
+    return CodiceSconto(id=pc.id, codice=pc.code, percentuale=c.percent_off or 0, mesi=c.duration_in_months or 0,
+                        attivo=pc.active, utilizzi=pc.times_redeemed or 0, nota=(pc.metadata or {}).get("nota"))
+
+
+@router.get("/piattaforma/codici", response_model=list[CodiceSconto])
+async def elenco_codici(_: dict = Depends(require_platform)):
+    try:
+        pcs = await run_in_threadpool(lambda: list(stripe.PromotionCode.list(limit=100, expand=["data.coupon"]).auto_paging_iter()))
+        return [_codice_out(p) for p in pcs if (p.metadata or {}).get("managed_by") == "scadenziario"]
+    except stripe.error.StripeError:
+        raise HTTPException(status_code=502, detail="Codici sconto non disponibili al momento")
+
+
+@router.post("/piattaforma/codici", response_model=CodiceSconto, status_code=201)
+async def crea_codice(body: CodiceScontoIn, _: dict = Depends(require_platform)):
+    """Sconto in percentuale sui primi 12 mesi di abbonamento, da comunicare allo studio."""
+    def crea():
+        coupon = stripe.Coupon.create(percent_off=body.percentuale, duration="repeating", duration_in_months=12,
+                                      name=f"Sconto {body.percentuale:g}% primo anno", metadata={"managed_by": "scadenziario"})
+        kw = {"max_redemptions": body.utilizzi_max} if body.utilizzi_max else {}
+        try:
+            return stripe.PromotionCode.create(coupon=coupon.id, code=body.codice, metadata={"managed_by": "scadenziario", "nota": body.nota or ""}, **kw)
+        except stripe.error.InvalidRequestError as e:
+            if "coupon" not in str(e).lower():
+                raise
+            return stripe.PromotionCode.create(promotion={"type": "coupon", "coupon": coupon.id}, code=body.codice,
+                                               metadata={"managed_by": "scadenziario", "nota": body.nota or ""}, **kw)
+    try:
+        pc = await run_in_threadpool(crea)
+        pc = await run_in_threadpool(lambda: stripe.PromotionCode.retrieve(pc.id, expand=["coupon"]))
+    except stripe.error.InvalidRequestError as e:
+        msg = "Questo codice esiste già" if "already" in str(e).lower() or "exists" in str(e).lower() else "Codice non valido"
+        raise HTTPException(status_code=409, detail=msg)
+    except stripe.error.StripeError:
+        raise HTTPException(status_code=502, detail="Creazione del codice non riuscita, riprova")
+    return _codice_out(pc)
+
+
+@router.post("/piattaforma/codici/{codice_id}/disattiva", response_model=CodiceSconto)
+async def disattiva_codice(codice_id: str, _: dict = Depends(require_platform)):
+    try:
+        await run_in_threadpool(lambda: stripe.PromotionCode.modify(codice_id, active=False))
+        pc = await run_in_threadpool(lambda: stripe.PromotionCode.retrieve(codice_id, expand=["coupon"]))
+    except stripe.error.StripeError:
+        raise HTTPException(status_code=404, detail="Codice non trovato")
+    return _codice_out(pc)
 
 
 # ---------- Titolare della piattaforma ----------

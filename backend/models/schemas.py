@@ -378,6 +378,23 @@ class Invito(BaseModel):
     inviato_con: Optional[str] = None  # "gmail" | "email"
 
 
+class CodiceScontoIn(BaseModel):
+    codice: str = Field(min_length=3, max_length=30, pattern=r"^[A-Za-z0-9_-]+$")
+    percentuale: float = Field(gt=0, le=100)
+    utilizzi_max: Optional[int] = Field(default=None, ge=1, le=1000)
+    nota: Optional[str] = Field(default=None, max_length=120)
+
+
+class CodiceSconto(BaseModel):
+    id: str
+    codice: str
+    percentuale: float
+    mesi: int
+    attivo: bool
+    utilizzi: int
+    nota: Optional[str] = None
+
+
 class StudioPiattaforma(BaseModel):
     id: str
     nome: str

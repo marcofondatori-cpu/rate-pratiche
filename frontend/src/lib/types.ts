@@ -326,6 +326,23 @@ export interface Invito {
   inviato_con: string | null;
 }
 
+export interface CodiceScontoIn {
+  codice: string;
+  percentuale: number;
+  utilizzi_max: number | null;
+  nota: string | null;
+}
+
+export interface CodiceSconto {
+  id: string;
+  codice: string;
+  percentuale: number;
+  mesi: number;
+  attivo: boolean;
+  utilizzi: number;
+  nota: string | null;
+}
+
 export interface StudioPiattaforma {
   id: string;
   nome: string;

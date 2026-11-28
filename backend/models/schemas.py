@@ -353,6 +353,7 @@ class InvioAnteprimaOut(BaseModel):
 class InvioPianoIn(BaseModel):
     pratica_id: Optional[str] = None
     solo_da_pagare: bool = False
+    sintesi: bool = False  # invia la situazione per tipo di atto invece del piano
     messaggio: str = Field(min_length=1, max_length=2000)  # testo semplice, inserito escapato nel modello
 
 

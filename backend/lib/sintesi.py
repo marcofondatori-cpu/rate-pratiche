@@ -23,10 +23,11 @@ def stati_testo(g: dict) -> str:
     return " · ".join(parti)
 
 
-async def sintesi_clienti() -> list[dict]:
+async def sintesi_clienti(cliente_id: str | None = None) -> list[dict]:
     oggi = today_iso()
-    clienti = {c["id"]: c async for c in db.clienti.find({}, {"_id": 0})}
-    pratiche = {p["id"]: p async for p in db.pratiche.find({}, {"_id": 0})}
+    q = {"id": cliente_id} if cliente_id else {}
+    clienti = {c["id"]: c async for c in db.clienti.find(q, {"_id": 0})}
+    pratiche = {p["id"]: p async for p in db.pratiche.find({"cliente_id": cliente_id} if cliente_id else {}, {"_id": 0})}
     out: dict[str, dict] = {}
     for p in pratiche.values():
         if p["cliente_id"] not in clienti:
@@ -36,7 +37,7 @@ async def sintesi_clienti() -> list[dict]:
                                      "referente": c.get("referente_studio") or "", "gruppi": {n: _vuoto() for n, _ in GRUPPI}})
         nome = next(n for n, tipi in GRUPPI if p["tipo_atto"] in tipi or n == "Altri atti")
         r["gruppi"][nome]["stati"][p["stato_pratica"]] = r["gruppi"][nome]["stati"].get(p["stato_pratica"], 0) + 1
-    async for s in db.scadenze.find({"stato": {"$ne": "Pagata"}}, {"_id": 0, "pratica_id": 1, "importo_rata": 1, "data_scadenza_effettiva": 1}):
+    async for s in db.scadenze.find({"stato": {"$ne": "Pagata"}, "pratica_id": {"$in": list(pratiche)}}, {"_id": 0, "pratica_id": 1, "importo_rata": 1, "data_scadenza_effettiva": 1}):
         p = pratiche.get(s["pratica_id"])
         if not p or p["cliente_id"] not in out:
             continue

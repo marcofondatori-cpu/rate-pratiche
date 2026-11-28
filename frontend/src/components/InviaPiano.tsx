@@ -12,16 +12,17 @@ import { queryClient } from "@/lib/queryClient";
 import { formatData } from "@/lib/format";
 import type { InvioAnteprimaOut, InvioPianoIn, InvioPianoOut, Pratica } from "@/lib/types";
 
-function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: Pratica[]; onClose: () => void }) {
-  const [cosa, setCosa] = useState("tutte");
+function Form({ clienteId, pratiche, iniziale, onClose }: { clienteId: string; pratiche: Pratica[]; iniziale: string; onClose: () => void }) {
+  const [cosa, setCosa] = useState(iniziale);
   const [testo, setTesto] = useState<string | null>(null);
   const praticaId = cosa.startsWith("p:") ? cosa.slice(2) : null;
   const solo = cosa === "da_pagare";
-  const qs = `${praticaId ? `pratica_id=${praticaId}&` : ""}solo_da_pagare=${solo}`;
+  const sintesi = cosa === "sintesi";
+  const qs = `${praticaId ? `pratica_id=${praticaId}&` : ""}solo_da_pagare=${solo}&sintesi=${sintesi}`;
   const ant = useQuery({ queryKey: ["invio-anteprima", clienteId, qs], queryFn: () => apiGet<InvioAnteprimaOut>(`/clienti/${clienteId}/invio-anteprima?${qs}`) });
   const messaggio = testo ?? ant.data?.messaggio ?? "";
   const invia = useMutation({
-    mutationFn: () => apiPost<InvioPianoOut>(`/clienti/${clienteId}/invia-piano`, { pratica_id: praticaId, solo_da_pagare: solo, messaggio } satisfies InvioPianoIn),
+    mutationFn: () => apiPost<InvioPianoOut>(`/clienti/${clienteId}/invia-piano`, { pratica_id: praticaId, solo_da_pagare: solo, sintesi, messaggio } satisfies InvioPianoIn),
     onSuccess: (r) => {
       queryClient.invalidateQueries({ queryKey: ["invii", clienteId] });
       toast.success(r.allegato ? `Email inviata a ${r.inviato_a} con il PDF allegato` : `Email inviata a ${r.inviato_a} · link valido fino al ${formatData(r.link_valido_fino)}`);
@@ -42,6 +43,7 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
           options={[
             { value: "tutte", label: "Tutte le pratiche" },
             { value: "da_pagare", label: "Solo le rate da pagare" },
+            { value: "sintesi", label: "Situazione per tipo di atto" },
             ...pratiche.map((p) => ({ value: `p:${p.id}`, label: `Piano ${p.tipo_atto} n. ${p.numero_atto}` })),
           ]}
         />
@@ -69,7 +71,7 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
       <div className="space-y-1.5">
         <Label htmlFor="invio-testo">Messaggio</Label>
         <Textarea id="invio-testo" rows={8} maxLength={2000} value={messaggio} onChange={(e) => setTesto(e.target.value)} data-testid="invio-messaggio" />
-        <p className="text-xs text-muted-foreground">{a?.mittente ? "Il PDF del piano viene allegato all'email." : 'Sotto il messaggio l\'email contiene il pulsante "Scarica il piano (PDF)", valido 30 giorni.'}</p>
+        <p className="text-xs text-muted-foreground">{a?.mittente ? `Il PDF ${sintesi ? "della situazione" : "del piano"} viene allegato all'email.` : `Sotto il messaggio l'email contiene il pulsante "Scarica ${sintesi ? "la situazione" : "il piano"} (PDF)", valido 30 giorni.`}</p>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onClose} data-testid="invio-annulla">Annulla</Button>
@@ -81,20 +83,22 @@ function Form({ clienteId, pratiche, onClose }: { clienteId: string; pratiche: P
   );
 }
 
-export default function InviaPiano({ clienteId, pratiche }: { clienteId: string; pratiche: Pratica[] }) {
+export default function InviaPiano({ clienteId, pratiche, iniziale = "tutte", label = "Invia al cliente via email", testid = "btn-invia-piano", variant = "default" }: {
+  clienteId: string; pratiche: Pratica[]; iniziale?: string; label?: string; testid?: string; variant?: "default" | "outline";
+}) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button size="sm" onClick={() => setOpen(true)} data-testid="btn-invia-piano">
-        <Send className="size-4" /> Invia al cliente via email
+      <Button size="sm" variant={variant} onClick={() => setOpen(true)} data-testid={testid}>
+        <Send className="size-4" /> {label}
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="sm:max-w-xl" data-testid="invio-dialog">
           <DialogHeader>
-            <DialogTitle>Invia il piano al cliente</DialogTitle>
+            <DialogTitle>Invia al cliente</DialogTitle>
             <DialogDescription>Controlla destinatario e testo: l'email parte solo quando premi Invia.</DialogDescription>
           </DialogHeader>
-          {open && <Form clienteId={clienteId} pratiche={pratiche} onClose={() => setOpen(false)} />}
+          {open && <Form clienteId={clienteId} pratiche={pratiche} iniziale={iniziale} onClose={() => setOpen(false)} />}
         </DialogContent>
       </Dialog>
     </>

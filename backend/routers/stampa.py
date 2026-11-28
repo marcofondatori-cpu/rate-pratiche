@@ -208,6 +208,68 @@ async def piano_pdf(cliente_id: str, pratica_id: Optional[str] = None, solo_da_p
     return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nome}"'})
 
 
+async def build_sintesi_pdf(cliente_id: str) -> tuple[bytes, str]:
+    """Situazione del singolo cliente per tipo di atto (stessi gruppi del report "Situazione clienti")."""
+    from lib.sintesi import GRUPPI, sintesi_clienti, stati_testo
+    c = await db.clienti.find_one({"id": cliente_id}, P)
+    if not c:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    righe = await sintesi_clienti(cliente_id)
+    oggi = today_iso()
+    logo = await db.impostazioni.find_one({"key": "logo"})
+    story = _header(logo, "Situazione delle pratiche", f"{c['ragione_sociale']} · C.F./P.IVA {c['codice_fiscale_piva']} · situazione al {_d(oggi)}")
+    cell = ParagraphStyle("sc", fontName="Helvetica", fontSize=9, leading=12)
+    info = ParagraphStyle("si", fontName="Helvetica", fontSize=8.5, leading=12, textColor=GRIGIO)
+    data = [["Tipo di atto", "Pratiche", "Residuo da pagare", "Rate scadute non pagate"]]
+    style = [("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 9), ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+             ("ALIGN", (2, 0), (3, -1), "RIGHT"), ("FONT", (0, 1), (-1, -1), "Helvetica", 9),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
+             ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]
+    r = righe[0] if righe else None
+    for n, _ in GRUPPI:
+        g = r["gruppi"][n] if r else None
+        if not g or not stati_testo(g):
+            continue
+        data.append([Paragraph(f"<b>{escape(n)}</b>", cell), Paragraph(stati_testo(g), cell), _eur(g["residuo"]),
+                     f"{g['rate_scadute']} · {_eur(g['scaduto'])}" if g["rate_scadute"] else "—"])
+        if g["rate_scadute"]:
+            style.append(("TEXTCOLOR", (3, len(data) - 1), (3, len(data) - 1), colors.HexColor("#B91C1C")))
+    if len(data) == 1:
+        story += [Paragraph("Nessuna pratica registrata.", info)]
+    else:
+        data.append([Paragraph("<b>Totale</b>", cell), "", _eur(r["residuo"]), _eur(r["scaduto"]) if r["scaduto"] else "—"])
+        style += [("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#F1F5F9")), ("FONT", (2, -1), (3, -1), "Helvetica-Bold", 9)]
+        t = Table(data, colWidths=[52 * mm, 50 * mm, 38 * mm, 40 * mm])
+        t.setStyle(TableStyle(style))
+        story += [t, Spacer(1, 5 * mm),
+                  Paragraph("Il residuo comprende tutte le rate non ancora registrate come pagate. Per il dettaglio delle scadenze fa fede il piano di ciascuna pratica.", info)]
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(GRIGIO)
+        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · documento informativo, fanno fede gli atti dell'ente impositore")
+        canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
+                      title="Situazione delle pratiche", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", c["ragione_sociale"]).strip("_")[:40] or "cliente"
+    return buf.getvalue(), f"{slug}_situazione_{oggi}.pdf"
+
+
+async def _pdf_invio(cliente_id: str, pratica_id: Optional[str], solo: bool, sintesi: bool) -> tuple[bytes, str]:
+    return await build_sintesi_pdf(cliente_id) if sintesi else await build_pdf(cliente_id, pratica_id, solo)
+
+
+@router.get("/clienti/{cliente_id}/sintesi.pdf", dependencies=[Depends(require_staff)])
+async def sintesi_pdf(cliente_id: str):
+    data, nome = await build_sintesi_pdf(cliente_id)
+    return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'attachment; filename="{nome}"'})
+
+
 # ---------- Invio al cliente (link sicuro al PDF, valido 30 giorni) ----------
 LINK_GIORNI = 30
 
@@ -219,15 +281,16 @@ async def _referente_email(c: dict) -> Optional[str]:
     return (r or {}).get("email") or None
 
 
-def _messaggio_default(c: dict, solo: bool, pratica: Optional[dict]) -> str:
-    cosa = ("il promemoria delle rate ancora da pagare" if solo else
+def _messaggio_default(c: dict, solo: bool, pratica: Optional[dict], sintesi: bool = False) -> str:
+    cosa = ("la situazione aggiornata delle sue pratiche, suddivisa per tipo di atto, con il residuo ancora da pagare" if sintesi else
+            "il promemoria delle rate ancora da pagare" if solo else
             f"il piano di rateizzazione dell'atto n. {pratica['numero_atto']}" if pratica else "il riepilogo dei piani di rateizzazione")
-    return (f"Gentile {c['ragione_sociale']},\n\ncome d'accordo le inviamo {cosa}, aggiornato al {_d(today_iso())}, "
+    return (f"Gentile {c['ragione_sociale']},\n\ncome d'accordo le inviamo {cosa}, {'aggiornata' if sintesi else 'aggiornato'} al {_d(today_iso())}, "
             f"con le scadenze e gli importi da versare.\n\nPer qualsiasi chiarimento può rispondere direttamente a questa email.\n\nCordiali saluti")
 
 
 @router.get("/clienti/{cliente_id}/invio-anteprima", response_model=InvioAnteprimaOut, dependencies=[Depends(require_staff)])
-async def invio_anteprima(cliente_id: str, pratica_id: Optional[str] = None, solo_da_pagare: bool = False):
+async def invio_anteprima(cliente_id: str, pratica_id: Optional[str] = None, solo_da_pagare: bool = False, sintesi: bool = False):
     c = await db.clienti.find_one({"id": cliente_id}, P)
     if not c:
         raise HTTPException(status_code=404, detail="Cliente non trovato")
@@ -239,8 +302,12 @@ async def invio_anteprima(cliente_id: str, pratica_id: Optional[str] = None, sol
         except ConnectorError:
             mittente = None
     return InvioAnteprimaOut(mittente=mittente, destinatario=c.get("email"), risposte_a=await _referente_email(c), referente=c.get("referente_studio"),
-                             oggetto=f"{STUDIO} · {'Rate da pagare' if solo_da_pagare else 'Piano di rateizzazione'}",
-                             messaggio=_messaggio_default(c, solo_da_pagare, pratica))
+                             oggetto=f"{STUDIO} · {_oggetto(solo_da_pagare, sintesi)}",
+                             messaggio=_messaggio_default(c, solo_da_pagare, pratica, sintesi))
+
+
+def _oggetto(solo: bool, sintesi: bool) -> str:
+    return "Situazione delle pratiche" if sintesi else "Rate da pagare" if solo else "Piano di rateizzazione"
 
 
 @router.post("/clienti/{cliente_id}/invia-piano", response_model=InvioPianoOut)
@@ -253,12 +320,12 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
         raise HTTPException(status_code=422, detail="Il cliente non ha un indirizzo email: aggiungilo con Modifica")
     if body.pratica_id and not await db.pratiche.find_one({"id": body.pratica_id, "cliente_id": cliente_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Pratica non trovata")
-    pdf, nome_pdf = await build_pdf(cliente_id, body.pratica_id, body.solo_da_pagare)
+    pdf, nome_pdf = await _pdf_invio(cliente_id, body.pratica_id, body.solo_da_pagare, body.sintesi)
     reply = await _referente_email(c)
     testo = "".join(f"<p style='margin:0 0 12px'>{escape(par).replace(chr(10), '<br>')}</p>" for par in body.messaggio.strip().split("\n\n"))
-    oggetto = f"{STUDIO} · {'Rate da pagare' if body.solo_da_pagare else 'Piano di rateizzazione'}"
+    oggetto = f"{STUDIO} · {_oggetto(body.solo_da_pagare, body.sintesi)}"
     pr = await db.pratiche.find_one({"id": body.pratica_id}, P) if body.pratica_id else None
-    desc = ("Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
+    desc = ("Situazione per tipo di atto" if body.sintesi else "Rate da pagare" if body.solo_da_pagare else f"Piano {pr['tipo_atto']} n. {pr['numero_atto']}" if pr else "Riepilogo di tutte le pratiche")
     if gmail_attivo():  # invio dal Gmail dello studio con il PDF allegato
         html = (f'<div style="font-family:Arial,sans-serif;color:#0F2942;font-size:14px">{testo}'
                 f'<p style="font-size:12px;color:#64748B">In allegato: {escape(nome_pdf)}</p></div>')
@@ -276,11 +343,11 @@ async def invia_piano(cliente_id: str, body: InvioPianoIn, request: Request, mem
     token = secrets.token_urlsafe(24)
     scade = datetime.now(timezone.utc) + timedelta(days=LINK_GIORNI)
     await db.pdf_link.insert_one({"token": token, "cliente_id": cliente_id, "pratica_id": body.pratica_id,
-                                  "solo_da_pagare": body.solo_da_pagare, "scade_at": scade, "creato_da": member.get("email")})
+                                  "solo_da_pagare": body.solo_da_pagare, "sintesi": body.sintesi, "scade_at": scade, "creato_da": member.get("email")})
     link = f"{origin}/api/pubblico/piano/{token}"
     html = (f'<table role="presentation" width="100%"><tr><td style="padding:24px;font-family:Arial,sans-serif;color:#0F2942;font-size:14px">'
             f'{testo}'
-            f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Scarica il piano (PDF)</a></p>'
+            f'<p style="margin:20px 0"><a href="{escape(link)}" style="background:#0F2942;color:#ffffff;padding:10px 18px;border-radius:6px;text-decoration:none">Scarica {"la situazione" if body.sintesi else "il piano"} (PDF)</a></p>'
             f'<p style="font-size:12px;color:#64748B">Il collegamento resta valido fino al {scade.strftime("%d/%m/%Y")}.</p>'
             f'<p style="font-size:12px;color:#64748B">Inviato da {escape(STUDIO)}. Non chiediamo mai password o dati di pagamento via email.</p>'
             f'</td></tr></table>')
@@ -304,7 +371,7 @@ async def piano_pubblico(token: str):
     scade = t["scade_at"].replace(tzinfo=timezone.utc) if t and t["scade_at"].tzinfo is None else (t or {}).get("scade_at")
     if not t or scade < datetime.now(timezone.utc):
         raise HTTPException(status_code=404, detail="Collegamento scaduto o non valido")
-    data, nome = await build_pdf(t["cliente_id"], t.get("pratica_id"), t.get("solo_da_pagare", False))
+    data, nome = await _pdf_invio(t["cliente_id"], t.get("pratica_id"), t.get("solo_da_pagare", False), t.get("sintesi", False))
     return Response(content=data, media_type="application/pdf", headers={"Content-Disposition": f'inline; filename="{nome}"'})
 
 

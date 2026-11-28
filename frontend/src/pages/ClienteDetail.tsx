@@ -10,7 +10,7 @@ import { DecadenzaBadge } from "@/components/DecadenzaPanel";
 import DocumentiPratica from "@/components/DocumentiPratica";
 import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import RegistraPagamenti from "@/components/RegistraPagamenti";
-import RegistraRateAder from "@/components/RegistraRateAder";
+import RegistraRateAder, { rateAderScadute } from "@/components/RegistraRateAder";
 import CartellePratica from "@/components/CartellePratica";
 import InviaPiano from "@/components/InviaPiano";
 import StoricoInvii, { PromemoriaCliente } from "@/components/StoricoInvii";
@@ -75,7 +75,7 @@ function RiepilogoCliente({ scadenze, oggi, clienteId, pratiche }: { scadenze: S
           <FileDown className="size-4" /> PDF solo rate da pagare
         </Button>
         <InviaPiano clienteId={clienteId} pratiche={pratiche} />
-        <RegistraRateAder pratiche={pratiche} scadenze={scadenze} oggi={oggi} />
+        <RegistraRateAder rate={rateAderScadute(scadenze, oggi)} />
       </div>
     </div>
   );
@@ -89,7 +89,7 @@ const GRUPPI: { nome: string; tipi: string[] }[] = [
   { nome: "Altri atti", tipi: ["Avviso di Accertamento", "Altro"] },
 ];
 
-function SintesiAtti({ pratiche, scadenze, oggi }: { pratiche: Pratica[]; scadenze: ScadenzaRow[]; oggi: string }) {
+function SintesiAtti({ clienteId, pratiche, scadenze, oggi }: { clienteId: string; pratiche: Pratica[]; scadenze: ScadenzaRow[]; oggi: string }) {
   const gruppi = GRUPPI.map((g) => {
     const ps = pratiche.filter((p) => g.tipi.includes(p.tipo_atto));
     const ids = new Set(ps.map((p) => p.id));
@@ -107,7 +107,15 @@ function SintesiAtti({ pratiche, scadenze, oggi }: { pratiche: Pratica[]; scaden
   if (gruppi.length === 0) return null;
   return (
     <div className="mb-6 animate-fade-up" data-testid="sintesi-atti">
-      <p className="mb-2 text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Situazione per tipo di atto</p>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Situazione per tipo di atto</p>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => scaricaPdf(`/clienti/${clienteId}/sintesi.pdf`, "situazione.pdf")} data-testid="btn-pdf-sintesi">
+            <FileDown className="size-4" /> PDF situazione
+          </Button>
+          <InviaPiano clienteId={clienteId} pratiche={pratiche} iniziale="sintesi" label="Invia situazione al cliente" testid="btn-invia-sintesi" variant="outline" />
+        </div>
+      </div>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {gruppi.map((g) => {
           const slug = g.nome.toLowerCase().replace(/\s+/g, "-");
@@ -287,7 +295,7 @@ export default function ClienteDetail() {
         )}
       </div>
 
-      {d && riepilogo.data && <SintesiAtti pratiche={d.pratiche} scadenze={d.scadenze} oggi={riepilogo.data.oggi} />}
+      {d && riepilogo.data && <SintesiAtti clienteId={d.cliente.id} pratiche={d.pratiche} scadenze={d.scadenze} oggi={riepilogo.data.oggi} />}
       {d && d.scadenze.length > 0 && riepilogo.data && <RiepilogoCliente scadenze={d.scadenze} oggi={riepilogo.data.oggi} clienteId={d.cliente.id} pratiche={d.pratiche} />}
 
       <h2 className="mb-3 text-xl font-semibold tracking-tight">Pratiche</h2>

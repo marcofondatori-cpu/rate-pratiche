@@ -333,6 +333,7 @@ export interface InvioAnteprimaOut {
 export interface InvioPianoIn {
   pratica_id: string | null;
   solo_da_pagare: boolean;
+  sintesi: boolean;
   messaggio: string;
 }
 

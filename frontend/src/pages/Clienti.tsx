@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import ClienteFormDialog from "@/components/ClienteFormDialog";
 import PageHeader from "@/components/PageHeader";
 import { apiDownload, apiGet, errorMessage } from "@/lib/api";
-import type { ClienteListItem } from "@/lib/types";
+import RegistraRateAder, { rateAderScadute } from "@/components/RegistraRateAder";
+import type { ClienteListItem, Riepilogo, ScadenzaRow } from "@/lib/types";
 
 export default function Clienti() {
   const [q, setQ] = useState("");
@@ -33,6 +34,9 @@ export default function Clienti() {
     placeholderData: (prev) => prev,
   });
   const rows = clienti.isError ? [] : clienti.data ?? [];
+  const scadenze = useQuery({ queryKey: ["scadenze", "tutte"], queryFn: () => apiGet<ScadenzaRow[]>("/scadenze") });
+  const riepilogo = useQuery({ queryKey: ["riepilogo"], queryFn: () => apiGet<Riepilogo>("/scadenze/riepilogo") });
+  const ader = scadenze.data && riepilogo.data ? rateAderScadute(scadenze.data, riepilogo.data.oggi) : [];
 
   return (
     <div>
@@ -42,6 +46,7 @@ export default function Clienti() {
         description="Cerca per ragione sociale o codice fiscale / partita IVA. Apri un cliente per vedere pratiche e storico rate."
         actions={
           <>
+          <RegistraRateAder rate={ader} mostraCliente label="Rate ADER scadute di tutti i clienti" />
           <Button variant="outline" onClick={scaricaSintesi} disabled={busy} data-testid="btn-report-clienti">
             <FileBarChart className="size-4" /> {busy ? "Preparazione…" : "Situazione clienti (PDF)"}
           </Button>

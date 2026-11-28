@@ -6,7 +6,7 @@ from pydantic import BaseModel, EmailStr, Field
 
 TipoAtto = Literal["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"]
 Ente = Literal["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
-Cadenza = Literal["Unica soluzione", "Mensile", "Trimestrale"]
+Cadenza = Literal["Unica soluzione", "Mensile", "Bimestrale", "Trimestrale"]
 StatoPratica = Literal["Attiva", "Completata", "Decaduta"]
 StatoScadenza = Literal["Da pagare", "Pagata", "In ritardo"]
 Badge = Literal["pagata", "entro_7_giorni", "in_ritardo", "futura"]
@@ -71,6 +71,7 @@ class PraticaIn(PianoIn):
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
     documento_id: Optional[str] = None  # documento importato da allegare alla pratica
+    tramite_studio: bool = False  # avviso bonario ricevuto tramite lo studio (intermediario): 30 giorni
 
 
 class Pratica(BaseModel):
@@ -86,6 +87,7 @@ class Pratica(BaseModel):
     a_fine_trimestre: bool = False
     tasso_interessi: float = 0
     decorrenza_interessi: Optional[str] = None
+    tramite_studio: bool = False
     totale_interessi: float = 0
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
@@ -180,6 +182,7 @@ class EstrazionePratica(BaseModel):
     a_fine_trimestre: bool = False
     tasso_interessi: Optional[float] = None
     decorrenza_interessi: Optional[str] = None
+    tramite_studio: bool = False
     note: Optional[str] = None
 
 
@@ -294,5 +297,6 @@ class RoleIn(BaseModel):
 
 
 class PrimaScadenzaOut(BaseModel):
-    data_nominale: str  # 60 giorni dalla notifica, sospensione 1/8–4/9 esclusa
+    giorni: int
+    data_nominale: str  # 30/60 giorni dalla notifica, sospensione 1/8–4/9 esclusa
     data_effettiva: str  # dopo slittamento festivi/weekend

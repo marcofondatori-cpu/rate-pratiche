@@ -18,7 +18,7 @@ import type {
   Cadenza, Cliente, ClienteIn, ClienteListItem, Ente, ImportazioneOut, PianoIn, PraticaDettaglio, PraticaIn,
   RataAnteprima, RataAtto, TipoAtto,
 } from "@/lib/types";
-import { CADENZE, DECORRENZA_ROTTAMAZIONE, ENTI, TASSI_DEFAULT, TIPI_ATTO } from "@/lib/types";
+import { CADENZE, DECORRENZA_ROTTAMAZIONE, ENTI, PRIMA_RATA_ROTTAMAZIONE, TASSI_DEFAULT, TASSO_CARTELLE_INPS, TIPI_ATTO } from "@/lib/types";
 import type { PrimaScadenzaOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -36,12 +36,13 @@ interface Atto {
   a_fine_trimestre: boolean;
   tasso_interessi: string;
   decorrenza_interessi: string;
+  tramite_studio: boolean;
   note: string;
 }
 const EMPTY_ATTO: Atto = {
   tipo_atto: "", numero_atto: "", ente: "", data_notifica: "", importo_totale: "",
   numero_rate: "1", cadenza_rate: "Mensile", data_prima_scadenza: "", a_fine_trimestre: false,
-  tasso_interessi: "0", decorrenza_interessi: "", note: "",
+  tasso_interessi: "0", decorrenza_interessi: "", tramite_studio: false, note: "",
 };
 
 // Avvisi bonari: interessi dal primo giorno del secondo mese successivo all'elaborazione.
@@ -67,6 +68,7 @@ function attoFromImport(r: ImportazioneOut): Atto {
     a_fine_trimestre: p.a_fine_trimestre,
     tasso_interessi: String(p.tasso_interessi ?? 0).replace(".", ","),
     decorrenza_interessi: p.decorrenza_interessi ?? "",
+    tramite_studio: p.tramite_studio,
     note: p.note ?? "",
   };
 }
@@ -192,6 +194,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
         stato_pratica: "Attiva",
         note: atto.note.trim() || null,
         documento_id: imp?.documento.id ?? null,
+        tramite_studio: atto.tipo_atto === "Avviso Bonario" && atto.tramite_studio,
       };
       return apiPost<PraticaDettaglio>("/pratiche", body);
     },
@@ -227,10 +230,15 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
         Object.assign(n, { cadenza_rate: "Trimestrale", a_fine_trimestre: true, tasso_interessi: "3,5", decorrenza_interessi: decorrenzaBonario(a.data_notifica) });
       } else if (k === "tipo_atto" && v === "Cartella Esattoriale") {
         // Rateizzazione ADER (art. 19 DPR 602/73): mensile, 4,5% annuo
-        Object.assign(n, { cadenza_rate: a.cadenza_rate === "Unica soluzione" ? "Mensile" : a.cadenza_rate, a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT["Cartella Esattoriale"], decorrenza_interessi: "" });
+        Object.assign(n, { cadenza_rate: a.cadenza_rate === "Unica soluzione" ? "Mensile" : a.cadenza_rate, a_fine_trimestre: false, tasso_interessi: a.ente === "INPS" ? TASSO_CARTELLE_INPS : TASSI_DEFAULT["Cartella Esattoriale"], decorrenza_interessi: "" });
       } else if (k === "tipo_atto" && v === "Rottamazione") {
-        // Rottamazione-quinquies: 3% annuo dal 1° agosto 2026
-        Object.assign(n, { a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT.Rottamazione, decorrenza_interessi: DECORRENZA_ROTTAMAZIONE });
+        // Rottamazione-quinquies: bimestrale a fine mese dal 31/07/2026, 3% annuo dal 1° agosto 2026
+        Object.assign(n, { cadenza_rate: "Bimestrale", a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT.Rottamazione, decorrenza_interessi: DECORRENZA_ROTTAMAZIONE, data_prima_scadenza: a.data_prima_scadenza || PRIMA_RATA_ROTTAMAZIONE });
+      } else if (k === "cadenza_rate" && v === "Bimestrale" && a.tipo_atto === "Rottamazione" && !a.data_prima_scadenza) {
+        n.data_prima_scadenza = PRIMA_RATA_ROTTAMAZIONE;
+      } else if (k === "ente" && a.tipo_atto === "Cartella Esattoriale") {
+        // Cartelle INPS (contributi previdenziali): 4,65%; erariali 4,5%
+        n.tasso_interessi = v === "INPS" ? TASSO_CARTELLE_INPS : TASSI_DEFAULT["Cartella Esattoriale"]!;
       } else if (k === "data_notifica" && a.tipo_atto === "Avviso Bonario") {
         n.decorrenza_interessi = decorrenzaBonario(v);
       }
@@ -238,12 +246,12 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
       return n;
     });
 
-  // Avviso bonario: prima scadenza = 60 giorni dalla notifica esclusa la sospensione 1/8–4/9.
+  // Avviso bonario: prima scadenza = 60 giorni (30 se ricevuto tramite lo studio) dalla notifica, esclusa la sospensione 1/8–4/9.
   const [primaAuto, setPrimaAuto] = useState(false);
   const bonario = atto.tipo_atto === "Avviso Bonario" && !!atto.data_notifica;
   const primaCalc = useQuery({
-    queryKey: ["prima-scadenza", atto.data_notifica],
-    queryFn: () => apiGet<PrimaScadenzaOut>(`/pratiche/prima-scadenza?data_notifica=${atto.data_notifica}`),
+    queryKey: ["prima-scadenza", atto.data_notifica, atto.tramite_studio],
+    queryFn: () => apiGet<PrimaScadenzaOut>(`/pratiche/prima-scadenza?data_notifica=${atto.data_notifica}&tramite_studio=${atto.tramite_studio}`),
     enabled: bonario,
   });
   const primaSuggerita = bonario ? primaCalc.data?.data_effettiva : undefined;
@@ -372,13 +380,19 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
             <Input id="prima-scad" type="date" value={atto.data_prima_scadenza} onChange={(e) => setA("data_prima_scadenza")(e.target.value)} data-testid="input-data-prima-scadenza" />
             {primaSuggerita && (
               <p className="text-xs text-slate-500" data-testid="prima-scadenza-suggerita">
-                60 giorni dalla notifica senza 1/8–4/9: <span className="font-mono">{formatData(primaSuggerita)}</span>
+                {primaCalc.data?.giorni} giorni dalla notifica senza 1/8–4/9: <span className="font-mono">{formatData(primaSuggerita)}</span>
                 {atto.data_prima_scadenza !== primaSuggerita && (
                   <button type="button" className="ml-2 font-medium text-sky-700 underline-offset-2 hover:underline" onClick={() => { setPrimaAuto(true); setAtto((a) => ({ ...a, data_prima_scadenza: primaSuggerita })); }} data-testid="usa-prima-scadenza-suggerita">Usa questa data</button>
                 )}
               </p>
             )}
           </div>
+          {atto.tipo_atto === "Avviso Bonario" && (
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={atto.tramite_studio} onCheckedChange={(v) => setAtto((a) => ({ ...a, tramite_studio: v === true }))} data-testid="input-tramite-studio" />
+              Ricevuto tramite lo studio (prima rata entro 30 giorni invece di 60)
+            </label>
+          )}
           {atto.cadenza_rate === "Trimestrale" && (
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox checked={atto.a_fine_trimestre} onCheckedChange={(v) => setAtto((a) => ({ ...a, a_fine_trimestre: v === true }))} data-testid="input-fine-trimestre" />

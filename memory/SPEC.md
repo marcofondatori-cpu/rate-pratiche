@@ -56,7 +56,10 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 ## Tassi predefiniti e prima scadenza (lib/rate.py)
 - TASSI_DEFAULT (mirror TS in lib/types.ts): Avviso Bonario 3,5% · Cartella Esattoriale 4,5% (ADER art. 19, mensile) · Rottamazione 3% dal 01/08/2026 (quinquies). Applicati scegliendo il tipo nel wizard e nell'estrazione AI se l'atto non indica il tasso; sempre modificabili.
 - Avviso bonario: prima scadenza = 60 giorni dalla notifica senza contare 1/8–4/9, poi primo giorno feriale (prima_scadenza_avviso_bonario). GET /api/pratiche/prima-scadenza?data_notifica= → {data_nominale, data_effettiva}. Wizard la compila da solo se vuota (o se era già automatica) + link "Usa questa data". L'AI non stima più la data: la calcola l'app.
-- 28/11/2026: ricaricati i 2 avvisi BELLAGIO SRL (25992751914, 17486472511) con PDF allegato. I PDF non contengono una tabella di rate AdE: confronto vuoto.
+- Cadenza "Bimestrale" (2 mesi). Se la prima rata è a fine mese, tutte le rate restano a fine mese (31/07 → 30/09 → 30/11 → 31/01…). Rottamazione nel wizard: Bimestrale, prima rata 31/07/2026 se vuota, 3% dal 01/08/2026 (54 rate → ultima 31/05/2035).
+- Cartella Esattoriale con ente INPS → 4,65% (TASSO_CARTELLE_INPS), altrimenti 4,5%.
+- Avviso bonario: casella "Ricevuto tramite lo studio" (Pratica.tramite_studio) → 30 giorni invece di 60; GET /api/pratiche/prima-scadenza?data_notifica=&tramite_studio=true → {giorni, data_nominale, data_effettiva}. L'AI imposta tramite_studio se l'atto è stato inviato all'intermediario.
+- 28/11/2026: pratiche BELLAGIO SRL cancellate su richiesta (l'utente le reimporta con il piano AdE). Archivio di nuovo vuoto.
 
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.

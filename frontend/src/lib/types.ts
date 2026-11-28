@@ -1,14 +1,14 @@
 // Hand-written mirrors of backend/models/schemas.py — keep in sync.
 export type TipoAtto = "Avviso Bonario" | "Cartella Esattoriale" | "Rottamazione" | "Avviso di Accertamento" | "Altro";
 export type Ente = "Agenzia delle Entrate" | "ADER" | "INPS" | "Comune/Tributi Locali" | "Altro";
-export type Cadenza = "Unica soluzione" | "Mensile" | "Trimestrale";
+export type Cadenza = "Unica soluzione" | "Mensile" | "Bimestrale" | "Trimestrale";
 export type StatoPratica = "Attiva" | "Completata" | "Decaduta";
 export type StatoScadenza = "Da pagare" | "Pagata" | "In ritardo";
 export type Badge = "pagata" | "entro_7_giorni" | "in_ritardo" | "futura";
 
 export const TIPI_ATTO: TipoAtto[] = ["Avviso Bonario", "Cartella Esattoriale", "Rottamazione", "Avviso di Accertamento", "Altro"];
 export const ENTI: Ente[] = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"];
-export const CADENZE: Cadenza[] = ["Unica soluzione", "Mensile", "Trimestrale"];
+export const CADENZE: Cadenza[] = ["Unica soluzione", "Mensile", "Bimestrale", "Trimestrale"];
 export const STATI_PRATICA: StatoPratica[] = ["Attiva", "Completata", "Decaduta"];
 export const STATI_SCADENZA: StatoScadenza[] = ["Da pagare", "Pagata", "In ritardo"];
 
@@ -59,6 +59,7 @@ export interface PraticaIn extends PianoIn {
   stato_pratica: StatoPratica;
   note: string | null;
   documento_id: string | null;
+  tramite_studio: boolean;
 }
 
 export interface Pratica {
@@ -74,6 +75,7 @@ export interface Pratica {
   a_fine_trimestre: boolean;
   tasso_interessi: number;
   decorrenza_interessi: string | null;
+  tramite_studio: boolean;
   totale_interessi: number;
   stato_pratica: StatoPratica;
   note: string | null;
@@ -190,6 +192,7 @@ export interface EstrazionePratica {
   a_fine_trimestre: boolean;
   tasso_interessi: number | null;
   decorrenza_interessi: string | null;
+  tramite_studio: boolean;
   note: string | null;
 }
 
@@ -264,6 +267,7 @@ export const ROLE_LABELS: Record<string, string> = {
 };
 
 export interface PrimaScadenzaOut {
+  giorni: number;
   data_nominale: string;
   data_effettiva: string;
 }
@@ -274,4 +278,6 @@ export const TASSI_DEFAULT: Partial<Record<TipoAtto, string>> = {
   "Cartella Esattoriale": "4,5",
   Rottamazione: "3",
 };
+export const TASSO_CARTELLE_INPS = "4,65";
 export const DECORRENZA_ROTTAMAZIONE = "2026-08-01";
+export const PRIMA_RATA_ROTTAMAZIONE = "2026-07-31";

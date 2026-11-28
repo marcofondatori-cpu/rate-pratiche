@@ -173,9 +173,10 @@ def _piano(b: PianoIn) -> list[dict]:
 
 
 @router.get("/pratiche/prima-scadenza", response_model=PrimaScadenzaOut)
-async def calcola_prima_scadenza(data_notifica: date = Query(...)):
-    nominale, effettiva = prima_scadenza_avviso_bonario(data_notifica)
-    return PrimaScadenzaOut(data_nominale=nominale.isoformat(), data_effettiva=effettiva.isoformat())
+async def calcola_prima_scadenza(data_notifica: date = Query(...), tramite_studio: bool = False):
+    giorni = 30 if tramite_studio else 60
+    nominale, effettiva = prima_scadenza_avviso_bonario(data_notifica, giorni)
+    return PrimaScadenzaOut(giorni=giorni, data_nominale=nominale.isoformat(), data_effettiva=effettiva.isoformat())
 
 
 @router.post("/pratiche/anteprima", response_model=list[RataAnteprima])

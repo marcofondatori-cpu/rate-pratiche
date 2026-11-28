@@ -11,7 +11,7 @@ from typing import Optional
 from dateutil.relativedelta import relativedelta
 
 FESTIVITA_FISSE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (11, 1), (12, 8), (12, 25), (12, 26)}
-MESI_CADENZA = {"Unica soluzione": 0, "Mensile": 1, "Trimestrale": 3}
+MESI_CADENZA = {"Unica soluzione": 0, "Mensile": 1, "Bimestrale": 2, "Trimestrale": 3}
 C = Decimal("0.01")
 
 
@@ -54,7 +54,19 @@ def prima_scadenza_avviso_bonario(data_notifica: date, giorni: int = 60) -> tupl
 
 # Interessi di dilazione predefiniti (modificabili su ogni pratica)
 TASSI_DEFAULT = {"Avviso Bonario": 3.5, "Cartella Esattoriale": 4.5, "Rottamazione": 3.0}
+TASSO_CARTELLE_INPS = 4.65  # carichi previdenziali/assistenziali
 DECORRENZA_ROTTAMAZIONE = "2026-08-01"  # rottamazione-quinquies: 3% annuo dal 1° agosto 2026
+PRIMA_RATA_ROTTAMAZIONE = "2026-07-31"  # poi 30/9, 30/11, 31/1, 31/3, 31/5, 31/7 ... (bimestrale a fine mese)
+
+
+def tasso_default(tipo: Optional[str], ente: Optional[str]) -> Optional[float]:
+    if tipo == "Cartella Esattoriale" and ente == "INPS":
+        return TASSO_CARTELLE_INPS
+    return TASSI_DEFAULT.get(tipo or "")
+
+
+def fine_mese(d: date) -> bool:
+    return d.day == calendar.monthrange(d.year, d.month)[1]
 
 
 def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, cadenza: str,
@@ -72,6 +84,8 @@ def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, 
             nominale = fine_trimestre(prima_scadenza, i)
         else:  # ogni rata parte dalla data originale (31/01 → 28/02 → 31/03, senza deriva)
             nominale = prima_scadenza + relativedelta(months=step * i)
+            if fine_mese(prima_scadenza):  # 30/09 → 30/11 → 31/01: resta a fine mese (calendario rottamazione)
+                nominale = nominale.replace(day=calendar.monthrange(nominale.year, nominale.month)[1])
         capitale = base if i < n - 1 else totale - base * (n - 1)  # l'ultima assorbe gli arrotondamenti
         effettiva = primo_giorno_feriale(nominale)
         giorni = max(0, (effettiva - decorrenza).days)

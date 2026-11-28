@@ -220,7 +220,35 @@ Pz += [Paragraph("4 · Il premio proposto", S["slide"]),
        tab(rows, [95 * mm, 18 * mm, 30 * mm, 30 * mm, 30 * mm, 30 * mm], bold_last=True, fs=9.5), Spacer(1, 8),
        kpi([("Premio lordo più alto", eur(max(d["lordo"] for d in ap.dip)), "chi ha più ore valide"), ("Totale premi lordi", eur(TOT_L), f"{sum(1 for d in ap.dip if d['lordo'])} dipendenti"),
             ("Costo in denaro", eur(TOT_L * (1 + ap.CDIT)), "con contributi ditta"), ("Costo in welfare", eur(TOT_L), f"risparmio {eur(TOT_L * ap.CDIT)}")]), PageBreak()]
-Pz += [Paragraph("5 · Prossimi passi", S["slide"]), Spacer(1, 4),
+# --- scenari 50/75/100 e risultati necessari
+SCN = [("Oggi " + pct(ap.QUOTA), ap.QUOTA), ("50%", 0.5), ("75%", 0.75), ("100%", 1.0)]
+elig = sorted([d for d in ap.dip if d["ok"]], key=lambda d: (d["rep"] != "Laboratorio", -d["quota_ore"]))
+cogn = [d["nome"].split()[0].capitalize() for d in elig]
+ser = [[round(min(ap.LIM, ap.MONTE * q * d["quota_ore"]), 2) for d in elig] for _, q in SCN]
+AMBER = colors.HexColor("#B45309")
+ch = chart("bar", cogn, ser, [n for n, _ in SCN], [colors.HexColor("#94A3B8"), SKY, AMBER, GREEN], h=88 * mm, fmt="%.0f €")
+trep = lambda r, q: sum(ap.MONTE * q * d["quota_ore"] for d in elig if d["rep"] == r)  # noqa: E731
+rows = [["", "Oggi " + pct(ap.QUOTA), "50%", "75%", "100%"],
+        ["Laboratorio (4 persone)"] + [eur(trep("Laboratorio", q)) for _, q in SCN],
+        ["Punto vendita"] + [eur(trep("Negozio", q)) for _, q in SCN],
+        ["Totale premi lordi"] + [eur(ap.MONTE * q) for _, q in SCN],
+        ["Costo ditta in denaro"] + [eur(ap.MONTE * q * (1 + ap.CDIT)) for _, q in SCN]]
+Pz += [Paragraph("5 · Il premio per dipendente al 50%, 75% e 100% degli obiettivi", S["slide"]),
+       Paragraph(f"Monte premi {eur(ap.MONTE)} × quota raggiunta, diviso per ore valide. Tempo pieno: circa {eur(ser[2][0])} al 75% e {eur(ser[3][0])} al 100%.", S["lead"]),
+       ch, tab(rows, [70 * mm, 45 * mm, 45 * mm, 45 * mm, 45 * mm], fs=9.5), PageBreak()]
+need = lambda s_, o_, q: s_ + q * (o_ - s_)  # noqa: E731
+dlt = lambda v, n: (("+" if v >= 0 else "−") + (f"{abs(v) * 100:.1f} punti".replace(".", ",") if "Incidenza" in n else eur(abs(v))))  # noqa: E731
+rows = [["Indicatore", "Peso", "Oggi", "Per il 75%", "Differenza", "Per il 100%", "Differenza"]]
+for (n, w, dz, s_, o_, res, g_) in ap.ind:
+    a, b = need(s_, o_, .75), need(s_, o_, 1)
+    rows.append([Paragraph(n, S["c"]), f"{w:.0%}", val(res, n), val(a, n), dlt(a - res, n), val(b, n), dlt(b - res, n)])
+Pz += [Paragraph("6 · Quali risultati servono per arrivare al 75% e al 100%", S["slide"]),
+       Paragraph("Risultato che ogni indicatore deve raggiungere se tutti migliorano insieme (soglie e obiettivi di prova, da sostituire con i dati 2025).", S["lead"]),
+       tab(rows, [92 * mm, 14 * mm, 26 * mm, 28 * mm, 28 * mm, 28 * mm, 28 * mm], fs=9), Spacer(1, 6),
+       bl("Il punto più lontano è il valore aggiunto per ora: da 13,36 € servono circa 16,1 € per il 75% e 17,50 € per il 100%."),
+       bl("Gli indicatori possono compensarsi: ogni indicatore oltre l'obiettivo vale fino al 120%, quindi un forte miglioramento dei margini può coprire un indicatore più debole."),
+       PageBreak()]
+Pz += [Paragraph("7 · Prossimi passi", S["slide"]), Spacer(1, 4),
        bl("Inserire i dati 2025 per fissare soglie e obiettivi reali: l'agevolazione all'1% richiede un incremento rispetto al periodo precedente."),
        bl("Completare la contabilità: costo di ottobre, ratei, contributi sui ratei e TFR (32.380 € da registrare) e le consulenze da verificare."),
        bl("Inserire le rimanenze di magazzino per correggere margine e valore aggiunto."),

@@ -36,6 +36,27 @@ def decorrenza_avviso_bonario(data_elaborazione: date) -> date:
     return (data_elaborazione.replace(day=1) + relativedelta(months=2))
 
 
+def in_sospensione_estiva(d: date) -> bool:
+    return date(d.year, 8, 1) <= d <= date(d.year, 9, 4)
+
+
+def prima_scadenza_avviso_bonario(data_notifica: date, giorni: int = 60) -> tuple[date, date]:
+    """Termine di pagamento dell'avviso bonario: `giorni` dalla notifica senza contare
+    il periodo di sospensione dal 1° agosto al 4 settembre, poi primo giorno feriale.
+    Restituisce (data nominale, data effettiva)."""
+    d, contati = data_notifica, 0
+    while contati < giorni:
+        d += timedelta(days=1)
+        if not in_sospensione_estiva(d):
+            contati += 1
+    return d, primo_giorno_feriale(d)
+
+
+# Interessi di dilazione predefiniti (modificabili su ogni pratica)
+TASSI_DEFAULT = {"Avviso Bonario": 3.5, "Cartella Esattoriale": 4.5, "Rottamazione": 3.0}
+DECORRENZA_ROTTAMAZIONE = "2026-08-01"  # rottamazione-quinquies: 3% annuo dal 1° agosto 2026
+
+
 def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, cadenza: str,
                  a_fine_trimestre: bool = False, tasso_interessi: float = 0.0,
                  decorrenza_interessi: Optional[date] = None) -> list[dict]:

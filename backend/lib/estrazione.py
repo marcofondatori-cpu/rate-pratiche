@@ -10,7 +10,7 @@ from typing import Optional
 
 from emergentintegrations.llm.chat import FileContent, LlmChat, StreamDone, TextDelta, UserMessage
 
-from lib.rate import decorrenza_avviso_bonario
+from lib.rate import DECORRENZA_ROTTAMAZIONE, TASSI_DEFAULT, decorrenza_avviso_bonario, prima_scadenza_avviso_bonario
 from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione, RataAtto
 
 logger = logging.getLogger(__name__)
@@ -51,7 +51,7 @@ Regole:
 - "data_notifica": se manca la data di notifica usa la data di elaborazione della comunicazione.
 - "tasso_interessi": tasso annuo degli interessi di rateazione/dilazione se indicato nell'atto, altrimenti null. "a_fine_trimestre" false se non indicato.
 - Se non c'è rateizzazione: numero_rate 1 e cadenza "Unica soluzione".
-- Se la data della prima scadenza non è scritta, stimala (avviso bonario: 60 giorni dalla notifica, escludendo la sospensione dal 1° agosto al 4 settembre; cartella: notifica + 60 giorni) e segnalalo in "avvisi".
+- Se la data della prima scadenza non è scritta esplicitamente nell'atto, metti "data_prima_scadenza": null (la calcola l'applicazione: 60 giorni dalla notifica escludendo la sospensione dal 1° agosto al 4 settembre). Non stimarla tu.
 - note: breve sintesi in italiano (anni d'imposta, tributi, sanzioni) max 300 caratteri.
 - "piano_documento": per ogni rata importo = totale della rata comprensivo di interessi; quota_capitale e interessi se indicati. SOLO le rate scritte esplicitamente nell'atto (tabella o elenco con data e/o importo), una voce per rata. Se l'atto indica solo la prima rata, metti solo quella. Se non c'è nessuna rata scritta, lista vuota. Non calcolare rate non scritte.
 - "avvisi": elenca in italiano ogni dato incerto, illeggibile o stimato. Non inventare: se un dato manca usa null.
@@ -101,15 +101,24 @@ def _normalize(raw: dict) -> Estrazione:
     tasso = _num(p.get("tasso_interessi"))
     if tipo == "Avviso Bonario" and (n or 1) > 1:  # regola AdE: trimestrali, fine trimestre, 3,5%
         cad, fine_trim, tasso = "Trimestrale", True, tasso if tasso is not None else 3.5
+    if tasso is None and (n or 1) > 1 and tipo in TASSI_DEFAULT:
+        tasso = TASSI_DEFAULT[tipo]
+        avvisi.append(f"Tasso di dilazione non indicato nell'atto: applicato il predefinito {str(tasso).replace('.', ',')}% annuo.")
     notifica = _clean_date(p.get("data_notifica"))
     prima = _clean_date(p.get("data_prima_scadenza"))
     if not prima and notifica:
-        giorni = 60
-        prima = (date.fromisoformat(notifica) + timedelta(days=giorni)).isoformat()
-        avvisi.append(f"Data prima scadenza non trovata: stimata a {giorni} giorni dalla notifica (senza sospensione estiva), verificala.")
+        if tipo == "Avviso Bonario":
+            prima = prima_scadenza_avviso_bonario(date.fromisoformat(notifica))[1].isoformat()
+            avvisi.append("Data prima scadenza non trovata: calcolata a 60 giorni dalla notifica escludendo la sospensione dal 1° agosto al 4 settembre, verificala.")
+        else:
+            prima = (date.fromisoformat(notifica) + timedelta(days=60)).isoformat()
+            avvisi.append("Data prima scadenza non trovata: stimata a 60 giorni dalla notifica, verificala.")
     decorrenza = _clean_date(p.get("decorrenza_interessi"))
-    if tasso and not decorrenza and notifica:
-        decorrenza = decorrenza_avviso_bonario(date.fromisoformat(notifica)).isoformat()
+    if tasso and not decorrenza:
+        if tipo == "Avviso Bonario" and notifica:
+            decorrenza = decorrenza_avviso_bonario(date.fromisoformat(notifica)).isoformat()
+        elif tipo == "Rottamazione":
+            decorrenza = DECORRENZA_ROTTAMAZIONE
     cf = re.sub(r"\s+", "", str(c.get("codice_fiscale_piva") or "")).upper() or None
     piano = []
     for i, r in enumerate(raw.get("piano_documento") or []):

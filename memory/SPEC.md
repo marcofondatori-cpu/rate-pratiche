@@ -53,6 +53,11 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Avviso Bonario (wizard e AI): trimestrale, fine trimestre, 3,5%, decorrenza = 1° giorno del 2° mese dopo la data di elaborazione/notifica. Esempio reale: elaborazione 20/07/2026, 1ª rata 23/10/2026 → 2ª 31/03/2027 interessi 15,09 €.
 - Confronto con piano AdE su pratica esistente: scheda cliente → "Confronta con il piano dell'Agenzia" (POST /api/pratiche/{id}/confronta, file allegato alla pratica) → dialog con differenze; "Usa il piano dell'Agenzia" (PUT /api/pratiche/{id}/piano) sostituisce le rate non pagate (le pagate restano; rate non pagate oltre l'ultima del piano AdE vengono rimosse).
 
+## Tassi predefiniti e prima scadenza (lib/rate.py)
+- TASSI_DEFAULT (mirror TS in lib/types.ts): Avviso Bonario 3,5% · Cartella Esattoriale 4,5% (ADER art. 19, mensile) · Rottamazione 3% dal 01/08/2026 (quinquies). Applicati scegliendo il tipo nel wizard e nell'estrazione AI se l'atto non indica il tasso; sempre modificabili.
+- Avviso bonario: prima scadenza = 60 giorni dalla notifica senza contare 1/8–4/9, poi primo giorno feriale (prima_scadenza_avviso_bonario). GET /api/pratiche/prima-scadenza?data_notifica= → {data_nominale, data_effettiva}. Wizard la compila da solo se vuota (o se era già automatica) + link "Usa questa data". L'AI non stima più la data: la calcola l'app.
+- 28/11/2026: ricaricati i 2 avvisi BELLAGIO SRL (25992751914, 17486472511) con PDF allegato. I PDF non contengono una tabella di rate AdE: confronto vuoto.
+
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
 - Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.

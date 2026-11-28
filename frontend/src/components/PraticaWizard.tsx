@@ -18,7 +18,8 @@ import type {
   Cadenza, Cliente, ClienteIn, ClienteListItem, Ente, ImportazioneOut, PianoIn, PraticaDettaglio, PraticaIn,
   RataAnteprima, RataAtto, TipoAtto,
 } from "@/lib/types";
-import { CADENZE, ENTI, TIPI_ATTO } from "@/lib/types";
+import { CADENZE, DECORRENZA_ROTTAMAZIONE, ENTI, TASSI_DEFAULT, TIPI_ATTO } from "@/lib/types";
+import type { PrimaScadenzaOut } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const STEPS = ["Cliente", "Dati dell'atto", "Anteprima piano"];
@@ -223,10 +224,33 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
       const n = { ...a, [k]: v };
       if (k === "tipo_atto" && v === "Avviso Bonario") {
         // Regola AdE per gli avvisi bonari: trimestrali, rate successive a fine trimestre, 3,5% annuo
-        Object.assign(n, { cadenza_rate: "Trimestrale", a_fine_trimestre: true, tasso_interessi: "3,5", decorrenza_interessi: a.decorrenza_interessi || decorrenzaBonario(a.data_notifica) });
+        Object.assign(n, { cadenza_rate: "Trimestrale", a_fine_trimestre: true, tasso_interessi: "3,5", decorrenza_interessi: decorrenzaBonario(a.data_notifica) });
+      } else if (k === "tipo_atto" && v === "Cartella Esattoriale") {
+        // Rateizzazione ADER (art. 19 DPR 602/73): mensile, 4,5% annuo
+        Object.assign(n, { cadenza_rate: a.cadenza_rate === "Unica soluzione" ? "Mensile" : a.cadenza_rate, a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT["Cartella Esattoriale"], decorrenza_interessi: "" });
+      } else if (k === "tipo_atto" && v === "Rottamazione") {
+        // Rottamazione-quinquies: 3% annuo dal 1° agosto 2026
+        Object.assign(n, { a_fine_trimestre: false, tasso_interessi: TASSI_DEFAULT.Rottamazione, decorrenza_interessi: DECORRENZA_ROTTAMAZIONE });
+      } else if (k === "data_notifica" && a.tipo_atto === "Avviso Bonario") {
+        n.decorrenza_interessi = decorrenzaBonario(v);
       }
+      if (k === "data_prima_scadenza") setPrimaAuto(false);
       return n;
     });
+
+  // Avviso bonario: prima scadenza = 60 giorni dalla notifica esclusa la sospensione 1/8–4/9.
+  const [primaAuto, setPrimaAuto] = useState(false);
+  const bonario = atto.tipo_atto === "Avviso Bonario" && !!atto.data_notifica;
+  const primaCalc = useQuery({
+    queryKey: ["prima-scadenza", atto.data_notifica],
+    queryFn: () => apiGet<PrimaScadenzaOut>(`/pratiche/prima-scadenza?data_notifica=${atto.data_notifica}`),
+    enabled: bonario,
+  });
+  const primaSuggerita = bonario ? primaCalc.data?.data_effettiva : undefined;
+  if (primaSuggerita && atto.data_prima_scadenza !== primaSuggerita && (!atto.data_prima_scadenza || primaAuto)) {
+    setPrimaAuto(true);
+    setAtto((a) => ({ ...a, data_prima_scadenza: primaSuggerita }));
+  }
 
   const rate = anteprima.data ?? [];
   const slittate = rate.filter((r) => r.slittata).length;
@@ -346,6 +370,14 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
           <div className="space-y-1.5">
             <Label htmlFor="prima-scad">Data prima scadenza *</Label>
             <Input id="prima-scad" type="date" value={atto.data_prima_scadenza} onChange={(e) => setA("data_prima_scadenza")(e.target.value)} data-testid="input-data-prima-scadenza" />
+            {primaSuggerita && (
+              <p className="text-xs text-slate-500" data-testid="prima-scadenza-suggerita">
+                60 giorni dalla notifica senza 1/8–4/9: <span className="font-mono">{formatData(primaSuggerita)}</span>
+                {atto.data_prima_scadenza !== primaSuggerita && (
+                  <button type="button" className="ml-2 font-medium text-sky-700 underline-offset-2 hover:underline" onClick={() => { setPrimaAuto(true); setAtto((a) => ({ ...a, data_prima_scadenza: primaSuggerita })); }} data-testid="usa-prima-scadenza-suggerita">Usa questa data</button>
+                )}
+              </p>
+            )}
           </div>
           {atto.cadenza_rate === "Trimestrale" && (
             <label className="flex items-center gap-2 text-sm sm:col-span-2">

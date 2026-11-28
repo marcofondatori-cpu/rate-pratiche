@@ -11,10 +11,10 @@ from openpyxl.styles import Font, PatternFill
 from lib.auth import require_staff
 from lib.dates import today_iso
 from lib.db import db
-from lib.rate import genera_piano
+from lib.rate import genera_piano, prima_scadenza_avviso_bonario
 from models.schemas import (
     Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentoIn, PianoIn, Pratica,
-    PraticaDettaglio, PraticaIn, PraticaStatoIn, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
+    PraticaDettaglio, PraticaIn, PraticaStatoIn, PrimaScadenzaOut, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
 )
 
 router = APIRouter(dependencies=[Depends(require_staff)])
@@ -170,6 +170,12 @@ async def update_cliente(cliente_id: str, body: ClienteIn):
 def _piano(b: PianoIn) -> list[dict]:
     return genera_piano(b.data_prima_scadenza, b.importo_totale, b.numero_rate, b.cadenza_rate,
                         b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi)
+
+
+@router.get("/pratiche/prima-scadenza", response_model=PrimaScadenzaOut)
+async def calcola_prima_scadenza(data_notifica: date = Query(...)):
+    nominale, effettiva = prima_scadenza_avviso_bonario(data_notifica)
+    return PrimaScadenzaOut(data_nominale=nominale.isoformat(), data_effettiva=effettiva.isoformat())
 
 
 @router.post("/pratiche/anteprima", response_model=list[RataAnteprima])

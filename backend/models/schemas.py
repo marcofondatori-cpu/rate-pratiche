@@ -291,3 +291,8 @@ class UtentiOut(BaseModel):
 
 class RoleIn(BaseModel):
     role: str
+
+
+class PrimaScadenzaOut(BaseModel):
+    data_nominale: str  # 60 giorni dalla notifica, sospensione 1/8–4/9 esclusa
+    data_effettiva: str  # dopo slittamento festivi/weekend

@@ -262,3 +262,16 @@ export const ROLE_LABELS: Record<string, string> = {
   collaboratore: "Collaboratore",
   in_attesa: "In attesa di approvazione",
 };
+
+export interface PrimaScadenzaOut {
+  data_nominale: string;
+  data_effettiva: string;
+}
+
+// Interessi di dilazione predefiniti (specchio di TASSI_DEFAULT in backend/lib/rate.py)
+export const TASSI_DEFAULT: Partial<Record<TipoAtto, string>> = {
+  "Avviso Bonario": "3,5",
+  "Cartella Esattoriale": "4,5",
+  Rottamazione: "3",
+};
+export const DECORRENZA_ROTTAMAZIONE = "2026-08-01";

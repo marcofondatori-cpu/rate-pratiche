@@ -224,6 +224,12 @@ TAB_RIEPILOGO = "Riepilogo clienti"
 RIEPILOGO_HEADER = ["Cliente", "CF / P.IVA", "Referente", "Pratiche", "Totale piani", "Versato", "Residuo",
                     "Rate scadute non pagate", "Importo scaduto", "Prossima scadenza", "Importo prossima rata"]
 PREFISSO_REF = "Ref. "
+TAB_ENTI = "Per ente"
+ENTI_HEADER = ["Ente", "Pratiche aperte", "Rate da pagare", "Da pagare", "di cui scaduto", "Già versato", "Totale piani"]
+TAB_INCASSI = "Incassi previsti"
+INCASSI_HEADER = ["Mese", "Da incassare", "Numero rate"]
+MESI_INCASSI = 24
+_MESI = ["gen", "feb", "mar", "apr", "mag", "giu", "lug", "ago", "set", "ott", "nov", "dic"]
 
 
 def _tab_ref(nome: Optional[str]) -> str:
@@ -231,11 +237,31 @@ def _tab_ref(nome: Optional[str]) -> str:
     return (PREFISSO_REF + pulito)[:90]
 
 
+_nuove: set[str] = set()
+ENTI_ORDINE = ["Agenzia delle Entrate", "ADER", "INPS", "Comune/Tributi Locali", "Altro"]
+
+
+async def _grafico_incassi(cid: str, sid: str, sheet_id: int) -> None:
+    """Grafico a colonne (una volta, alla creazione della scheda): da incassare per mese, prossimi 24 mesi."""
+    src = lambda c: {"sourceRange": {"sources": [{"sheetId": sheet_id, "startRowIndex": 0, "endRowIndex": MESI_INCASSI + 1,
+                                                  "startColumnIndex": c, "endColumnIndex": c + 1}]}}
+    await call_provider(cid, "POST", f"{SHEETS_API}/{sid}:batchUpdate", json={"requests": [{"addChart": {"chart": {
+        "spec": {"title": "Incassi previsti mese per mese", "basicChart": {
+            "chartType": "COLUMN", "legendPosition": "NO_LEGEND", "headerCount": 1,
+            "axis": [{"position": "BOTTOM_AXIS", "title": "Mese"}, {"position": "LEFT_AXIS", "title": "€ da incassare"}],
+            "domains": [{"domain": src(0)}],
+            "series": [{"series": src(1), "targetAxis": "LEFT_AXIS", "color": {"red": 0.06, "green": 0.16, "blue": 0.26}}]}},
+        "position": {"overlayPosition": {"anchorCell": {"sheetId": sheet_id, "rowIndex": 1, "columnIndex": 4},
+                                         "widthPixels": 760, "heightPixels": 380}}}}}]})
+
+
 async def _assicura_schede(cid: str, sid: str, titoli: dict[str, list[int]]) -> dict[str, int]:
     """Crea le schede mancanti (intestazione in grassetto e bloccata, filtro, colonne in €). Ritorna titolo → sheetId."""
     r = await call_provider(cid, "GET", f"{SHEETS_API}/{sid}", params={"fields": "sheets.properties"})
     esistenti = {x["properties"]["title"]: x["properties"]["sheetId"] for x in r.json().get("sheets", [])}
     nuove = [t for t in titoli if t not in esistenti]
+    _nuove.clear()
+    _nuove.update(nuove)
     if nuove:
         r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}:batchUpdate", json={"requests": [
             {"addSheet": {"properties": {"title": t, "gridProperties": {"frozenRowCount": 1}}}} for t in nuove]})
@@ -267,7 +293,7 @@ async def sincronizza_sheets() -> dict:
     oggi = today_iso()
     pratiche = {p["id"]: p async for p in db.pratiche.find({}, {"_id": 0})}
     clienti = {c["id"]: c async for c in db.clienti.find({}, {"_id": 0})}
-    rows, per_ref, tot = [], {}, {}
+    rows, per_ref, tot, enti, mesi = [], {}, {}, {}, {}
     async for s in db.scadenze.find({}, {"_id": 0}).sort([("data_scadenza_effettiva", 1), ("numero_rata", 1)]):
         p = pratiche.get(s["pratica_id"])
         c = clienti.get(p["cliente_id"]) if p else None
@@ -282,6 +308,21 @@ async def sincronizza_sheets() -> dict:
         rows.append(row)
         per_ref.setdefault(_tab_ref(c.get("referente_studio")), []).append(row)
         t = tot.setdefault(c["id"], {"pratiche": set(), "totale": 0.0, "versato": 0.0, "scadute": 0, "imp_scad": 0.0, "prossima": None})
+        e = enti.setdefault(p["ente"], {"pratiche": set(), "rate": 0, "da_pagare": 0.0, "scaduto": 0.0, "versato": 0.0})
+        if p["stato_pratica"] in ("Attiva", "Decaduta"):
+            e["pratiche"].add(p["id"])
+        if pagata:
+            e["versato"] += s["importo_rata"]
+        else:
+            e["rate"] += 1
+            e["da_pagare"] += s["importo_rata"]
+            if s["data_scadenza_effettiva"] < oggi:
+                e["scaduto"] += s["importo_rata"]
+            else:
+                k = s["data_scadenza_effettiva"][:7]
+                m_ = mesi.setdefault(k, [0.0, 0])
+                m_[0] += s["importo_rata"]
+                m_[1] += 1
         t["pratiche"].add(p["id"])
         t["totale"] += s["importo_rata"]
         if pagata:
@@ -302,15 +343,35 @@ async def sincronizza_sheets() -> dict:
         riepilogo.append(["TOTALE STUDIO", "", "", sum(r[3] for r in riepilogo), round(sum(r[4] for r in riepilogo), 2),
                           round(sum(r[5] for r in riepilogo), 2), round(sum(r[6] for r in riepilogo), 2), sum(r[7] for r in riepilogo),
                           round(sum(r[8] for r in riepilogo), 2), "", ""])
-    schede = {SHEET_TAB: [9, 10, 11], TAB_RIEPILOGO: [4, 5, 6, 8, 10], **{t: [9, 10, 11] for t in per_ref}}
+    righe_enti = []
+    for nome in ENTI_ORDINE + sorted(set(enti) - set(ENTI_ORDINE)):
+        e = enti.get(nome, {"pratiche": set(), "rate": 0, "da_pagare": 0.0, "scaduto": 0.0, "versato": 0.0})
+        righe_enti.append([nome, len(e["pratiche"]), e["rate"], round(e["da_pagare"], 2), round(e["scaduto"], 2),
+                           round(e["versato"], 2), round(e["da_pagare"] + e["versato"], 2)])
+    righe_enti.append(["TOTALE"] + [round(sum(x[i] for x in righe_enti), 2) for i in range(1, 7)])
+    y, m = int(oggi[:4]), int(oggi[5:7])
+    righe_mesi = []
+    for i in range(MESI_INCASSI):
+        yy, mm = y + (m - 1 + i) // 12, (m - 1 + i) % 12 + 1
+        v = mesi.get(f"{yy}-{mm:02d}", [0.0, 0])
+        righe_mesi.append([f"'{_MESI[mm - 1]} {yy}", round(v[0], 2), v[1]])
+    oltre = sum(v[0] for k, v in mesi.items() if k >= f"{y + (m - 1 + MESI_INCASSI) // 12}-{(m - 1 + MESI_INCASSI) % 12 + 1:02d}")
+    righe_mesi += [[], ["Oltre 24 mesi", round(oltre, 2), ""],
+                   ["Rate già scadute non pagate (non incluse)", round(sum(e["scaduto"] for e in enti.values()), 2), ""]]
+    schede = {SHEET_TAB: [9, 10, 11], TAB_RIEPILOGO: [4, 5, 6, 8, 10], TAB_ENTI: [3, 4, 5, 6], TAB_INCASSI: [1],
+              **{t: [9, 10, 11] for t in per_ref}}
     esistenti = await _assicura_schede(cid, sid, schede)
+    if TAB_INCASSI in _nuove:
+        await _grafico_incassi(cid, sid, esistenti[TAB_INCASSI])
     vecchie_ref = [t for t in esistenti if t.startswith(PREFISSO_REF) and t not in per_ref]  # referenti senza più rate: svuotate
     r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values:batchClear",
                             json={"ranges": [f"'{t}'!A:Z" for t in list(schede) + vecchie_ref]})
     if r.status_code >= 300:
         raise ConnectorError("provider_error", f"Pulizia foglio non riuscita ({r.status_code})")
     data = [{"range": f"'{SHEET_TAB}'!A1", "values": [SHEET_HEADER] + rows},
-            {"range": f"'{TAB_RIEPILOGO}'!A1", "values": [RIEPILOGO_HEADER] + riepilogo}]
+            {"range": f"'{TAB_RIEPILOGO}'!A1", "values": [RIEPILOGO_HEADER] + riepilogo},
+            {"range": f"'{TAB_ENTI}'!A1", "values": [ENTI_HEADER] + righe_enti},
+            {"range": f"'{TAB_INCASSI}'!A1", "values": [INCASSI_HEADER] + righe_mesi}]
     data += [{"range": f"'{t}'!A1", "values": [SHEET_HEADER] + rr} for t, rr in per_ref.items()]
     r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values:batchUpdate", json={"valueInputOption": "USER_ENTERED", "data": data})
     if r.status_code >= 300:

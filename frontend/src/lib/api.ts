@@ -91,6 +91,13 @@ export async function apiOpenFile(path: string): Promise<void> {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
+// Authenticated file (e.g. the studio logo) as an object URL for an <img>.
+export async function apiBlobUrl(path: string): Promise<string> {
+  const res = await fetch(`${BASE}${path}`, { headers: await authHeaders() });
+  if (!res.ok) throw new ApiError(res.status, await res.json().catch(() => null));
+  return URL.createObjectURL(await res.blob());
+}
+
 export function errorMessage(err: unknown, fallback = "Operazione non riuscita"): string {
   if (err instanceof ApiError) {
     const b = err.body as { detail?: unknown } | null;

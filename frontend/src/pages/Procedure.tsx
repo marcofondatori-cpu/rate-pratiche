@@ -1,8 +1,8 @@
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { ArrowRight, Award, CalendarClock, ExternalLink } from "lucide-react";
-import { apiGet } from "@/lib/api";
-import type { Me } from "@/lib/types";
+import { apiBlobUrl, apiGet } from "@/lib/api";
+import type { LogoInfo, Me } from "@/lib/types";
 
 export const CHIAVE_PROCEDURA = "procedura-scelta";
 
@@ -11,12 +11,20 @@ export default function Procedure() {
   const navigate = useNavigate();
   const me = useQuery({ queryKey: ["me-procedure"], queryFn: () => apiGet<Me>("/me") });
   const link = me.data?.link_premio;
+  const logo = useQuery({
+    queryKey: ["logo-img"],
+    queryFn: async () => ((await apiGet<LogoInfo>("/studio/logo-info")).presente ? apiBlobUrl("/studio/logo") : null),
+    staleTime: Infinity,
+  });
   const entra = () => {
     sessionStorage.setItem(CHIAVE_PROCEDURA, "scadenziario");
     navigate("/", { state: { scelto: Date.now() } });
   };
   return (
     <div className="mx-auto max-w-4xl py-6" data-testid="procedure-page">
+      {logo.data ? (
+        <img src={logo.data} alt={me.data?.studio?.nome ?? "Logo dello studio"} className="mb-6 h-16 w-auto max-w-[280px] object-contain" data-testid="procedure-logo" />
+      ) : null}
       <p className="text-xs font-semibold uppercase tracking-[0.16em] text-sky-700">{me.data?.studio?.nome}</p>
       <h1 className="mt-2 text-3xl font-bold tracking-tight">Scegli la procedura</h1>
       <p className="mt-2 text-sm text-muted-foreground">Ogni procedura ha i propri dati. Puoi tornare qui in qualsiasi momento dalla voce "Procedure" del menu.</p>

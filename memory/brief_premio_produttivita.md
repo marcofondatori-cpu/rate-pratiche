@@ -6,6 +6,12 @@
 Applicazione web in italiano per lo studio Atena Consulting srl che gestisce il premio di produttività (premio di risultato) del personale delle società del Gruppo Valiani: definizione dell'accordo e degli obiettivi, raccolta dei dati, calcolo del premio per dipendente, scelta denaro/welfare, prospetti, file per le paghe e verbale in PDF.
 Dimensione di partenza: più società del gruppo, circa 100 dipendenti in totale (da confermare).
 
+### Società del gruppo (da completare prima di incollare)
+| Società | P.IVA | Dipendenti | CCNL |
+|---|---|---|---|
+| (es. Valiani Spa) | | | |
+| (es. Valiani ... srl) | | | |
+
 ## Accessi (login separato, email e password, niente registrazione libera)
 - **Studio (amministratore e collaboratori)**: vede tutte le società, configura accordi, obiettivi, parametri fiscali, calcola, approva, esporta.
 - **Responsabile di società**: vede solo la propria società (o il proprio reparto); inserisce risultati degli obiettivi, valutazioni individuali, presenze/assenze; non vede le altre società né i parametri dello studio.

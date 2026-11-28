@@ -186,7 +186,7 @@ export default function AppShell() {
         <AuthedShell />
       </Show>
       <Show when="signed-out">
-        <Navigate to="/presentazione" replace />
+        <Navigate to="/benvenuto" replace />
       </Show>
     </>
   );

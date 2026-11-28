@@ -7,6 +7,7 @@ import RegistroAttivitaPage from "@/pages/RegistroAttivita";
 import Piattaforma from "@/pages/Piattaforma";
 import Procedure from "@/pages/Procedure";
 import Presentazione from "@/pages/Presentazione";
+import Benvenuto from "@/pages/Benvenuto";
 import GestioneAbbonamento from "@/pages/GestioneAbbonamento";
 import ClienteDetail from "@/pages/ClienteDetail";
 import Clienti from "@/pages/Clienti";
@@ -26,6 +27,7 @@ export default function App() {
         <Route path="/sign-in/*" element={<SignInPage />} />
         <Route path="/sign-up/*" element={<SignUpPage />} />
         <Route path="/presentazione" element={<Presentazione />} />
+        <Route path="/benvenuto" element={<Benvenuto />} />
         <Route element={<AppShell />}>
           <Route path="/" element={<Dashboard />} />
           <Route path="/clienti" element={<Clienti />} />

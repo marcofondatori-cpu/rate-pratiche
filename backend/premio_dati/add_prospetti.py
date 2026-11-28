@@ -15,12 +15,17 @@ ZIP = os.path.join(D, "Bellagio_due_srl_prospetti_premio_2026_singoli.zip")
 NAVY = colors.HexColor("#0F2942"); GRID = colors.HexColor("#CBD5E1"); SOFT = colors.HexColor("#F1F5F9"); AMB = colors.HexColor("#FFF4CC")
 
 ws = openpyxl.load_workbook(XL)["Simulazione premio"]
-par = {ws.cell(r, 1).value.split(" (")[0]: ws.cell(r, 4).value for r in range(5, 12)}
+par = {}
+r = 5
+while ws.cell(r, 4).value is not None:
+    par[ws.cell(r, 1).value.split(" (")[0]] = ws.cell(r, 4).value; r += 1
+BASE = par.get("Base del premio individuale", "Retribuite"); ORE_PL = par.get("Ore lavorate di un tempo pieno nel periodo", 0)
 PMAX, ORE_P, IMP, LIM, CDIP, CDIT, CESS = (par["Premio massimo per dipendente a tempo pieno"], par["Ore di un tempo pieno nel periodo"],
                                            par["Imposta sostitutiva sul premio"], par["Limite annuo premio agevolato"],
                                            par["Contributi a carico dipendente sul premio in denaro"], par["Contributi a carico ditta sul premio in denaro"],
                                            par["Premio anche ai cessati nel periodo"])
-ind, r = [], 16
+ind = []
+r = next(x for x in range(r, r + 30) if ws.cell(x, 1).value == "Indicatore") + 1
 while ws.cell(r, 1).value and not str(ws.cell(r, 1).value).startswith("Quota aziendale"):
     n, w, dz, s, o, res = (ws.cell(r, c).value for c in range(1, 7))
     x = (s - res) / (s - o) if dz == "più basso" else (res - s) / (o - s)
@@ -30,10 +35,12 @@ hdr = next(rr for rr in range(r, r + 10) if ws.cell(rr, 1).value == "Dipendente"
 dip = []
 rr = hdr + 1
 while ws.cell(rr, 1).value and ws.cell(rr, 1).value != "Totale":
-    nome, cf, rep, ore, _q, cess = (ws.cell(rr, c).value for c in range(1, 7))
-    quota_ore = min(1, ore / ORE_P)
+    nome, cf, rep, _o, _q, cess = (ws.cell(rr, c).value for c in range(1, 7))
+    o_retr, o_lav = ws.cell(rr, 13).value or 0, ws.cell(rr, 14).value or 0
+    ore = o_retr if BASE == "Retribuite" else o_lav
+    quota_ore = min(1, ore / (ORE_P if BASE == "Retribuite" else ORE_PL))
     lordo = 0 if (cess == "Sì" and CESS != "Sì") else min(LIM, PMAX * QUOTA * quota_ore)
-    dip.append(dict(nome=nome, cf=cf, rep=rep, ore=ore, quota_ore=quota_ore, cess=cess, lordo=lordo)); rr += 1
+    dip.append(dict(nome=nome, cf=cf, rep=rep, ore=ore, o_retr=o_retr, o_lav=o_lav, quota_ore=quota_ore, cess=cess, lordo=lordo)); rr += 1
 
 eur = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
 pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")  # noqa: E731
@@ -58,8 +65,8 @@ def pagina(d):
     L = d["lordo"]; cdip = L * CDIP; imp = (L - cdip) * IMP; netto = L - cdip - imp
     el = [Paragraph("Prospetto del premio di produttività 2026", st["t"]),
           Paragraph("Bellagio due srl · periodo misurato gennaio–ottobre 2026 · <b>STIMA</b> da simulazione, non vincolante", st["s"]), Spacer(1, 8)]
-    el.append(tab([["Dipendente", d["nome"]], ["Codice fiscale", d["cf"]], ["Reparto", d["rep"]], ["Ore retribuite nel periodo", f"{d['ore']:,.1f}".replace(".", ",")],
-                   ["Quota ore (su %s ore di un tempo pieno)" % f"{ORE_P:,}".replace(",", "."), pct(d["quota_ore"])]],
+    el.append(tab([["Dipendente", d["nome"]], ["Codice fiscale", d["cf"]], ["Reparto", d["rep"]], ["Ore retribuite / ore effettivamente lavorate", f"{d['o_retr']:,.1f} / {d['o_lav']:,.1f}".replace(".", ",")],
+                   ["Quota ore (%s, su %s ore di un tempo pieno)" % ("ore lavorate" if BASE != "Retribuite" else "ore retribuite", f"{(ORE_PL if BASE != 'Retribuite' else ORE_P):,}".replace(",", ".")), pct(d["quota_ore"])]],
                   [70 * mm, 105 * mm], head=False, zebra=False))
     el += [Paragraph("Risultati aziendali", st["h"])]
     rows = [["Indicatore", "Peso", "Soglia", "Obiettivo", "Risultato", "Raggiunto"]]

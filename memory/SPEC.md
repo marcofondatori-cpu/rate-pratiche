@@ -147,3 +147,7 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 ## Seed (backend/seed.py, idempotente)
 - 28/11/2026: database di anteprima AZZERATO su richiesta dell'utente (clienti, pratiche, scadenze, documenti, referenti, log). NON rieseguire seed.py: l'utente parte da archivio vuoto. Restano users e regole_decadenza.
 4 clienti demo (Rossi Costruzioni S.r.l., Bianchi Mario, Trattoria Da Luigi S.n.c., Verdi Anna), 6 pratiche con date relative a oggi (rate pagate, in ritardo, entro 7 giorni, future). Referenti: "Marco Fondatori", "Giulia Neri".
+
+## Scheda cliente: sintesi per tipo di atto e registrazione rate ADER
+- In cima alla scheda cliente, riquadro "Situazione per tipo di atto" (stessi gruppi del PDF Situazione clienti: Avvisi bonari, Rateizzazioni esattoriali, Rottamazioni, Altri atti): numero pratiche per stato, residuo da pagare, rate scadute in rosso. Calcolato lato client da /api/clienti/{id}.
+- Pulsante "Registra rate ADER pagate (N)" (componente RegistraRateAder): elenca tutte le rate scadute non pagate delle pratiche con ente ADER del cliente, raggruppate per pratica, preselezionate con data pagamento = scadenza (modificabile) e nota comune; salva chiamando POST /api/pratiche/{id}/pagamenti per ogni pratica, che ricalcola stato e decadenza.

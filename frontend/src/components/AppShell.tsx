@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, CalendarDays, FilePlus2, Files, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
+import { CalendarClock, CalendarDays, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
@@ -16,6 +16,7 @@ const NAV = [
   { to: "/clienti", label: "Clienti", icon: Users, testid: "nav-clienti", end: false },
   { to: "/pratiche/nuova", label: "Nuova pratica", icon: FilePlus2, testid: "nav-nuova-pratica", end: false },
   { to: "/pratiche/importa", label: "Importa atti", icon: Files, testid: "nav-importa-atti", end: false },
+  { to: "/attivita", label: "Registro attività", icon: History, testid: "nav-attivita", end: false },
 ];
 
 function Brand() {

@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import Response
 from motor.motor_asyncio import AsyncIOMotorGridFSBucket
 
+from lib.attivita import registra_pratica
 from lib.auth import require_staff
 from lib.db import db
 from lib.estrazione import estrai_atto
@@ -144,6 +145,11 @@ async def allega_documento(pratica_id: str, file: UploadFile = File(...), cartel
         raise HTTPException(status_code=422, detail="Rata non appartenente alla pratica")
     data, mime, name = await _read_upload(file)
     link = {"cartella_numero": cartella_numero, "scadenza_id": scadenza_id}
+    if scadenza_id:
+        r = await db.scadenze.find_one({"id": scadenza_id}, {"_id": 0, "numero_rata": 1})
+        await registra_pratica(member, "ricevuta", f"Ricevuta allegata alla rata {r['numero_rata']} ({name})", pratica_id)
+    elif cartella_numero:
+        await registra_pratica(member, "documento", f"PDF della cartella {cartella_numero} allegato", pratica_id)
     return await _store(data, mime, name, member, pratica_id=pratica_id, cliente_id=p["cliente_id"], **{k: v for k, v in link.items() if v})
 
 

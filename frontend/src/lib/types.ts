@@ -275,6 +275,18 @@ export interface Me {
   email: string | null;
   name: string | null;
   role: string;
+  referente: string | null;
+}
+
+export interface Attivita {
+  at: string;
+  utente: string | null;
+  nome: string | null;
+  azione: string;
+  descrizione: string;
+  cliente_id: string | null;
+  pratica_id: string | null;
+  ragione_sociale: string | null;
 }
 
 export type Utente = Me;

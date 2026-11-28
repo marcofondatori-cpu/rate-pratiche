@@ -1,3 +1,5 @@
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from lib.auth import IN_ENV, RANK, ROLES, current_member, effective_role, require_role
@@ -9,7 +11,11 @@ router = APIRouter()
 
 @router.get("/me", response_model=Me)
 async def me(member: dict = Depends(current_member)):
-    return Me(**member)
+    ref = None
+    if member.get("email"):
+        r = await db.referenti.find_one({"email": {"$regex": f"^{re.escape(member['email'])}$", "$options": "i"}}, {"_id": 0, "nome": 1})
+        ref = (r or {}).get("nome")
+    return Me(**{k: v for k, v in member.items() if k in Me.model_fields}, referente=ref)
 
 
 @router.get("/users", response_model=UtentiOut)

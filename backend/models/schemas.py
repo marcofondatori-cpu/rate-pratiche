@@ -315,6 +315,18 @@ class Me(BaseModel):
     email: Optional[str] = None
     name: Optional[str] = None
     role: str
+    referente: Optional[str] = None  # nome del referente con la stessa email (clienti seguiti)
+
+
+class Attivita(BaseModel):
+    at: datetime
+    utente: Optional[str] = None
+    nome: Optional[str] = None
+    azione: str
+    descrizione: str
+    cliente_id: Optional[str] = None
+    pratica_id: Optional[str] = None
+    ragione_sociale: Optional[str] = None
 
 
 class UtenteOut(Me):

@@ -10,6 +10,7 @@ import { DecadenzaBadge } from "@/components/DecadenzaPanel";
 import DocumentiPratica from "@/components/DocumentiPratica";
 import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import RegistraPagamenti from "@/components/RegistraPagamenti";
+import RegistroAttivita from "@/components/RegistroAttivita";
 import RegistraRateAder, { rateAderScadute } from "@/components/RegistraRateAder";
 import CartellePratica from "@/components/CartellePratica";
 import InviaPiano from "@/components/InviaPiano";
@@ -319,6 +320,12 @@ export default function ClienteDetail() {
         emptyText="Nessuna rata per questo cliente."
       />
       {c && <StoricoInvii clienteId={c.id} />}
+      {c && (
+        <div className="mt-10">
+          <h2 className="mb-3 text-xl font-semibold tracking-tight">Registro attività</h2>
+          <RegistroAttivita clienteId={c.id} mostraCliente={false} />
+        </div>
+      )}
       {c && <ClienteFormDialog open={editing} onOpenChange={setEditing} cliente={c} />}
     </div>
   );

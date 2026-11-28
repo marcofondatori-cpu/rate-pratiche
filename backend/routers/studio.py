@@ -8,6 +8,7 @@ from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
+from lib.attivita import registra_pratica
 from lib.auth import require_staff
 from lib.decadenza import aggiorna_decadenze
 from lib.dates import today_iso
@@ -20,6 +21,14 @@ from models.schemas import (
 
 router = APIRouter(dependencies=[Depends(require_staff)])
 P = {"_id": 0}
+
+
+def _eur(v: float) -> str:
+    return f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def _dit(iso: str | None) -> str:
+    return f"{iso[8:10]}/{iso[5:7]}/{iso[:4]}" if iso else "—"
 
 
 # ---------- helpers ----------
@@ -229,7 +238,7 @@ async def anteprima_piano(body: PianoIn):
 
 
 @router.post("/pratiche", response_model=PraticaDettaglio, status_code=201)
-async def create_pratica(body: PraticaIn):
+async def create_pratica(body: PraticaIn, member: dict = Depends(require_staff)):
     if not await db.clienti.find_one({"id": body.cliente_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     if body.piano_ufficiale:  # piano dell'ente (es. ADER "alla francese"): salvato così com'è
@@ -259,11 +268,12 @@ async def create_pratica(body: PraticaIn):
     if body.documento_id:  # allega il documento importato (solo se non già collegato ad altra pratica)
         await db.documenti.update_one({"id": body.documento_id, "pratica_id": None},
                                       {"$set": {"pratica_id": pratica.id, "cliente_id": pratica.cliente_id}})
+    await registra_pratica(member, "pratica_creata", f"Pratica caricata ({pratica.numero_rate} rate, {_eur(pratica.importo_totale)})", pratica.id)
     return PraticaDettaglio(pratica=pratica, scadenze=await _rows([s.model_dump() for s in scadenze]))
 
 
 @router.patch("/pratiche/{pratica_id}/stato", response_model=Pratica)
-async def set_stato_pratica(pratica_id: str, body: PraticaStatoIn):
+async def set_stato_pratica(pratica_id: str, body: PraticaStatoIn, member: dict = Depends(require_staff)):
     prev = await db.pratiche.find_one({"id": pratica_id}, P)
     if not prev:
         raise HTTPException(status_code=404, detail="Pratica non trovata")
@@ -276,6 +286,8 @@ async def set_stato_pratica(pratica_id: str, body: PraticaStatoIn):
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Pratica non trovata")
+    if prev["stato_pratica"] != body.stato_pratica:
+        await registra_pratica(member, "stato_pratica", f"Stato cambiato da {prev['stato_pratica']} a {body.stato_pratica}", pratica_id)
     return Pratica(**doc)
 
 
@@ -340,7 +352,7 @@ async def export_scadenze(
 
 
 @router.post("/scadenze/{scadenza_id}/paga", response_model=ScadenzaRow)
-async def paga_scadenza(scadenza_id: str, body: PagamentoIn):
+async def paga_scadenza(scadenza_id: str, body: PagamentoIn, member: dict = Depends(require_staff)):
     doc = await db.scadenze.find_one_and_update(
         {"id": scadenza_id},
         {"$set": {"stato": "Pagata", "data_pagamento": body.data_pagamento.isoformat(), "note_pagamento": body.note_pagamento}},
@@ -350,6 +362,7 @@ async def paga_scadenza(scadenza_id: str, body: PagamentoIn):
         raise HTTPException(status_code=404, detail="Scadenza non trovata")
     await _sync_stato_pratica(doc["pratica_id"])
     await aggiorna_decadenze()
+    await registra_pratica(member, "rata_pagata", f"Rata {doc['numero_rata']} segnata pagata ({_eur(doc['importo_rata'])}, pagamento del {_dit(doc['data_pagamento'])})", doc["pratica_id"])
     return (await _rows([doc]))[0]
 
 
@@ -363,7 +376,7 @@ async def aggiorna_cartelle(pratica_id: str, body: CartelleIn):
 
 
 @router.post("/pratiche/{pratica_id}/pagamenti", response_model=PagamentiOut)
-async def registra_pagamenti(pratica_id: str, body: PagamentiIn):
+async def registra_pagamenti(pratica_id: str, body: PagamentiIn, member: dict = Depends(require_staff)):
     """Registra in un colpo solo più rate già pagate della stessa pratica (es. rate pregresse)."""
     if not await db.pratiche.find_one({"id": pratica_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Pratica non trovata")
@@ -376,11 +389,14 @@ async def registra_pagamenti(pratica_id: str, body: PagamentiIn):
     await _sync_stato_pratica(pratica_id)
     await aggiorna_decadenze()  # una pratica decaduta in automatico torna Attiva se ora è in regola
     p = await db.pratiche.find_one({"id": pratica_id}, P)
+    rate = await db.scadenze.find({"id": {"$in": ids}}, {"_id": 0, "numero_rata": 1, "importo_rata": 1}).sort("numero_rata", 1).to_list(len(ids))
+    await registra_pratica(member, "rata_pagata", f"{'Rata' if len(rate) == 1 else 'Rate'} {', '.join(str(r['numero_rata']) for r in rate)} "
+                           f"{'segnata pagata' if len(rate) == 1 else 'segnate pagate'} ({_eur(sum(r['importo_rata'] for r in rate))})", pratica_id)
     return PagamentiOut(aggiornate=len(set(ids)), stato_pratica=p["stato_pratica"])
 
 
 @router.post("/scadenze/{scadenza_id}/annulla-pagamento", response_model=ScadenzaRow)
-async def annulla_pagamento(scadenza_id: str):
+async def annulla_pagamento(scadenza_id: str, member: dict = Depends(require_staff)):
     doc = await db.scadenze.find_one_and_update(
         {"id": scadenza_id},
         {"$set": {"stato": "Da pagare", "data_pagamento": None, "note_pagamento": None}},
@@ -389,4 +405,5 @@ async def annulla_pagamento(scadenza_id: str):
     if not doc:
         raise HTTPException(status_code=404, detail="Scadenza non trovata")
     await _sync_stato_pratica(doc["pratica_id"])
+    await registra_pratica(member, "pagamento_annullato", f"Pagamento della rata {doc['numero_rata']} annullato", doc["pratica_id"])
     return (await _rows([doc]))[0]

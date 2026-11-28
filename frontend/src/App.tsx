@@ -3,6 +3,7 @@ import { Toaster } from "@/components/ui/sonner";
 import AppShell from "@/components/AppShell";
 import ClerkAuthProvider from "@/components/auth/ClerkAuthProvider";
 import { SignInPage, SignUpPage } from "@/pages/AuthPages";
+import RegistroAttivitaPage from "@/pages/RegistroAttivita";
 import ClienteDetail from "@/pages/ClienteDetail";
 import Clienti from "@/pages/Clienti";
 import Dashboard from "@/pages/Dashboard";
@@ -30,6 +31,7 @@ export default function App() {
           <Route path="/calendario" element={<Calendario />} />
           <Route path="/regole" element={<RegoleDecadenza />} />
           <Route path="/utenti" element={<Utenti />} />
+          <Route path="/attivita" element={<RegistroAttivitaPage />} />
           <Route path="*" element={<Dashboard />} />
         </Route>
       </Routes>

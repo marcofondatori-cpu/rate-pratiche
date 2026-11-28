@@ -370,3 +370,65 @@ async def build_report(mese: str) -> bytes:
     SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
                       title=f"Report {mese}", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
     return buf.getvalue()
+
+
+# ---------- Situazione clienti (sintesi per tipo di atto) ----------
+@router.get("/report/clienti.pdf", dependencies=[Depends(require_staff)])
+async def report_clienti():
+    from reportlab.lib.pagesizes import landscape
+    from lib.sintesi import GRUPPI, sintesi_clienti, stati_testo
+    righe = await sintesi_clienti()
+    oggi = today_iso()
+    logo = await db.impostazioni.find_one({"key": "logo"})
+    story = _header(logo, "Situazione clienti", f"Pratiche per tipo di atto e residuo da pagare · aggiornata al {_d(oggi)}")
+    cell = ParagraphStyle("c", fontName="Helvetica", fontSize=7.8, leading=10)
+    bold = ParagraphStyle("cb", parent=cell, fontName="Helvetica-Bold")
+    head = ["Cliente"] + [n for n, _ in GRUPPI] + ["Residuo totale", "di cui scaduto"]
+    data = [head]
+    style = [("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8), ("BACKGROUND", (0, 0), (-1, 0), NAVY),
+             ("TEXTCOLOR", (0, 0), (-1, 0), colors.white), ("VALIGN", (0, 0), (-1, -1), "TOP"),
+             ("ALIGN", (5, 0), (6, -1), "RIGHT"), ("FONT", (5, 1), (6, -1), "Helvetica", 8),
+             ("LINEBELOW", (0, 1), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
+             ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+    tot = {n: 0.0 for n, _ in GRUPPI}
+    for i, r in enumerate(righe, start=1):
+        celle = [Paragraph(f"<b>{escape(r['cliente'])}</b><br/><font color='#64748B'>{escape(r['cf'])}"
+                           f"{' · ' + escape(r['referente']) if r['referente'] else ''}</font>", cell)]
+        for n, _ in GRUPPI:
+            g = r["gruppi"][n]
+            tot[n] += g["residuo"]
+            testo = stati_testo(g)
+            if not testo:
+                celle.append(Paragraph("<font color='#94A3B8'>—</font>", cell))
+                continue
+            extra = f"<br/>residuo <b>{_eur(g['residuo'])}</b>" if g["residuo"] else "<br/>nulla da pagare"
+            if g["rate_scadute"]:
+                extra += f"<br/><font color='#B91C1C'>{g['rate_scadute']} rate scadute ({_eur(g['scaduto'])})</font>"
+            if g["stati"]["Decaduta"]:
+                testo = testo.replace("decadut", "<font color='#B91C1C'><b>decadut") + "</b></font>" if "decadut" in testo else testo
+            celle.append(Paragraph(testo + extra, cell))
+        celle += [_eur(r["residuo"]), _eur(r["scaduto"]) if r["scaduto"] else "—"]
+        if r["scaduto"]:
+            style.append(("TEXTCOLOR", (6, i), (6, i), colors.HexColor("#B91C1C")))
+        data.append(celle)
+    data.append([Paragraph("<b>TOTALE STUDIO</b>", bold)] + [Paragraph(f"<b>{_eur(tot[n])}</b>", cell) for n, _ in GRUPPI]
+                + [_eur(sum(r["residuo"] for r in righe)), _eur(sum(r["scaduto"] for r in righe))])
+    style += [("BACKGROUND", (0, len(data) - 1), (-1, len(data) - 1), colors.HexColor("#F1F5F9")),
+              ("FONT", (5, len(data) - 1), (6, len(data) - 1), "Helvetica-Bold", 8)]
+    t = Table(data, colWidths=[62 * mm, 44 * mm, 44 * mm, 40 * mm, 34 * mm, 26 * mm, 24 * mm], repeatRows=1)
+    t.setStyle(TableStyle(style))
+    story += [t if righe else Paragraph("Nessun cliente in archivio.", cell)]
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(GRIGIO)
+        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · report interno")
+        canvas.drawRightString(282 * mm, 10 * mm, f"Pagina {doc.page}")
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=landscape(A4), leftMargin=12 * mm, rightMargin=12 * mm, topMargin=12 * mm, bottomMargin=16 * mm,
+                      title="Situazione clienti", author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+    return Response(content=buf.getvalue(), media_type="application/pdf",
+                    headers={"Content-Disposition": f'attachment; filename="situazione_clienti_{oggi}.pdf"'})

@@ -2,6 +2,7 @@
 
 Il token resta in memoria nel backend; mai nel browser, nei file o nei log."""
 
+import asyncio
 import base64
 import hashlib
 import logging
@@ -52,12 +53,18 @@ async def provider_token(connection_id: str, fresh: bool = False) -> str:
 
 async def call_provider(connection_id: str, method: str, url: str, **kwargs) -> httpx.Response:
     r = None
-    for fresh in (False, True):
+    fresh = False
+    for tentativo in range(4):  # 401 → token nuovo; 429/5xx (errori temporanei di Google) → ritenta con attesa
         token = await provider_token(connection_id, fresh=fresh)
         async with httpx.AsyncClient(timeout=30) as client:
             r = await client.request(method, url, headers={"Authorization": f"Bearer {token}"}, **kwargs)
-        if r.status_code != 401:
-            return r
+        if r.status_code == 401 and not fresh:
+            fresh = True
+            continue
+        if r.status_code in (429, 500, 502, 503, 504) and tentativo < 3:
+            await asyncio.sleep(2 * (tentativo + 1))
+            continue
+        return r
     return r
 
 
@@ -204,6 +211,7 @@ async def _spreadsheet_id(cid: str) -> str:
         "properties": {"title": SHEET_TITOLO, "locale": "it_IT", "timeZone": os.environ.get("APP_TZ", "Europe/Rome")},
         "sheets": [{"properties": {"title": SHEET_TAB, "gridProperties": {"frozenRowCount": 1}}}]})
     if r.status_code >= 300:
+        logger.warning("sheets create %s: %s", r.status_code, r.text[:500])
         raise ConnectorError("provider_error", f"Creazione foglio non riuscita ({r.status_code})")
     body = r.json()
     await db.impostazioni.update_one({"key": "gsheets"}, {"$set": {"connection_id": cid, "spreadsheet_id": body["spreadsheetId"],
@@ -230,6 +238,7 @@ TAB_INCASSI = "Incassi previsti"
 INCASSI_HEADER = ["Mese", "Incassato", "Da incassare", "Rate da pagare"]
 MESI_INCASSI = 24
 MESI_PASSATI = 12
+TAB_SINTESI = "Sintesi per cliente"
 TAB_DECADENZE = "Rischio decadenza"
 DECADENZE_HEADER = ["Livello", "Cliente", "Referente", "Tipo atto", "Numero atto", "Stato pratica", "Motivo",
                     "Termine", "Rate scadute", "Importo scaduto", "Decaduta in automatico"]
@@ -372,7 +381,21 @@ async def sincronizza_sheets() -> dict:
                   "Sì" if d.decaduta_auto else ""] for d in sorted(await aggiorna_decadenze(), key=lambda d: (d.livello != "superato", d.ragione_sociale))]
     if not righe_dec:
         righe_dec = [["Nessuna pratica a rischio decadenza"]]
-    schede = {SHEET_TAB: [9, 10, 11], TAB_RIEPILOGO: [4, 5, 6, 8, 10], TAB_ENTI: [3, 4, 5, 6], TAB_INCASSI: [1, 2], TAB_DECADENZE: [9],
+    from lib.sintesi import GRUPPI, sintesi_clienti, stati_testo
+    sint = await sintesi_clienti()
+    sint_head = ["Cliente", "CF / P.IVA", "Referente"]
+    for n, _ in GRUPPI:
+        sint_head += [f"{n} · pratiche", f"{n} · residuo"]
+    sint_head += ["Residuo totale", "di cui scaduto", "Pratiche decadute"]
+    righe_sint = []
+    for x in sint:
+        riga = [x["cliente"], x["cf"], x["referente"]]
+        for n, _ in GRUPPI:
+            g = x["gruppi"][n]
+            riga += [stati_testo(g), round(g["residuo"], 2) if stati_testo(g) else ""]
+        righe_sint.append(riga + [x["residuo"], x["scaduto"], x["decadute"]])
+    cur_sint = [4 + 2 * i for i in range(len(GRUPPI))] + [3 + 2 * len(GRUPPI), 4 + 2 * len(GRUPPI)]
+    schede = {SHEET_TAB: [9, 10, 11], TAB_RIEPILOGO: [4, 5, 6, 8, 10], TAB_SINTESI: cur_sint, TAB_ENTI: [3, 4, 5, 6], TAB_INCASSI: [1, 2], TAB_DECADENZE: [9],
               **{t: [9, 10, 11] for t in per_ref}}
     esistenti = await _assicura_schede(cid, sid, schede)
     if TAB_INCASSI in _nuove:
@@ -386,7 +409,8 @@ async def sincronizza_sheets() -> dict:
             {"range": f"'{TAB_RIEPILOGO}'!A1", "values": [RIEPILOGO_HEADER] + riepilogo},
             {"range": f"'{TAB_ENTI}'!A1", "values": [ENTI_HEADER] + righe_enti},
             {"range": f"'{TAB_INCASSI}'!A1", "values": [INCASSI_HEADER] + righe_mesi},
-            {"range": f"'{TAB_DECADENZE}'!A1", "values": [DECADENZE_HEADER] + righe_dec}]
+            {"range": f"'{TAB_DECADENZE}'!A1", "values": [DECADENZE_HEADER] + righe_dec},
+            {"range": f"'{TAB_SINTESI}'!A1", "values": [sint_head] + righe_sint}]
     data += [{"range": f"'{t}'!A1", "values": [SHEET_HEADER] + rr} for t, rr in per_ref.items()]
     r = await call_provider(cid, "POST", f"{SHEETS_API}/{sid}/values:batchUpdate", json={"valueInputOption": "USER_ENTERED", "data": data})
     if r.status_code >= 300:

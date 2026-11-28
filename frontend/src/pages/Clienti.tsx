@@ -1,19 +1,31 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Plus, Search } from "lucide-react";
+import { FileBarChart, Plus, Search } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import ClienteFormDialog from "@/components/ClienteFormDialog";
 import PageHeader from "@/components/PageHeader";
-import { apiGet } from "@/lib/api";
+import { apiDownload, apiGet, errorMessage } from "@/lib/api";
 import type { ClienteListItem } from "@/lib/types";
 
 export default function Clienti() {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
+  const scaricaSintesi = async () => {
+    setBusy(true);
+    try {
+      await apiDownload("/report/clienti.pdf", "situazione_clienti.pdf");
+    } catch (e) {
+      toast.error(errorMessage(e, "Report non disponibile"));
+    } finally {
+      setBusy(false);
+    }
+  };
   const term = q.trim();
   const clienti = useQuery({
     queryKey: ["clienti", term],
@@ -29,9 +41,14 @@ export default function Clienti() {
         title="Clienti dello studio"
         description="Cerca per ragione sociale o codice fiscale / partita IVA. Apri un cliente per vedere pratiche e storico rate."
         actions={
+          <>
+          <Button variant="outline" onClick={scaricaSintesi} disabled={busy} data-testid="btn-report-clienti">
+            <FileBarChart className="size-4" /> {busy ? "Preparazione…" : "Situazione clienti (PDF)"}
+          </Button>
           <Button onClick={() => setOpen(true)} data-testid="btn-nuovo-cliente">
             <Plus className="size-4" /> Nuovo cliente
           </Button>
+          </>
         }
       />
       <div className="relative mb-4 max-w-md">

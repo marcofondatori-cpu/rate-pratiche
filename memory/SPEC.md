@@ -114,6 +114,11 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Card pratica → Cartelle comprese: graffetta per allegare il PDF della singola cartella; il numero diventa un link che apre il PDF.
 - ScadenzaRow.ricevuta_id: nelle rate pagate pulsante "Ricevuta" (carica pagoPA/F24, poi la apre).
 
+## Situazione clienti (sintesi)
+- lib/sintesi.py: per cliente, gruppi Avvisi bonari / Rateizzazioni esattoriali / Rottamazioni / Altri atti → pratiche per stato (attive, decadute, completate), residuo, rate scadute e importo scaduto; totali cliente.
+- GET /api/report/clienti.pdf (A4 orizzontale, riga TOTALE STUDIO), pulsante "Situazione clienti (PDF)" nella pagina Clienti. Stessa sintesi nella scheda "Sintesi per cliente" del foglio Google.
+- call_provider ritenta su 429/5xx (Google a volte risponde 503). Foglio Google creato il 28/11/2026.
+
 ## Report mensile
 - GET /api/report/mensile.pdf?mese=YYYY-MM (422 se formato errato): incassi del mese (per data pagamento), rate in scadenza nel mese, tutte le rate scadute non pagate, con logo. Pulsante "Report mensile" nello Scadenziario (scelta del mese).
 - Logo Atena Consulting caricato in impostazioni (key logo) il 28/11/2026.

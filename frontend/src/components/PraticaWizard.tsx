@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { ClienteFields, EMPTY_CLIENTE, normalizeCliente } from "@/components/ClienteFormDialog";
 import FieldSelect from "@/components/FieldSelect";
@@ -31,12 +32,25 @@ interface Atto {
   numero_rate: string;
   cadenza_rate: Cadenza;
   data_prima_scadenza: string;
+  a_fine_trimestre: boolean;
+  tasso_interessi: string;
+  decorrenza_interessi: string;
   note: string;
 }
 const EMPTY_ATTO: Atto = {
   tipo_atto: "", numero_atto: "", ente: "", data_notifica: "", importo_totale: "",
-  numero_rate: "1", cadenza_rate: "Mensile", data_prima_scadenza: "", note: "",
+  numero_rate: "1", cadenza_rate: "Mensile", data_prima_scadenza: "", a_fine_trimestre: false,
+  tasso_interessi: "0", decorrenza_interessi: "", note: "",
 };
+
+// Avvisi bonari: interessi dal primo giorno del secondo mese successivo all'elaborazione.
+function decorrenzaBonario(notifica: string): string {
+  if (!notifica) return "";
+  const [y, m] = notifica.split("-").map(Number);
+  const t = y * 12 + (m - 1) + 2;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}-01`;
+}
+const num = (v: string) => Number(v.includes(",") ? v.replace(/\./g, "").replace(",", ".") : v);
 
 function attoFromImport(r: ImportazioneOut): Atto {
   const p = r.estrazione.pratica;
@@ -49,6 +63,9 @@ function attoFromImport(r: ImportazioneOut): Atto {
     numero_rate: String(p.numero_rate ?? 1),
     cadenza_rate: p.cadenza_rate ?? "Unica soluzione",
     data_prima_scadenza: p.data_prima_scadenza ?? "",
+    a_fine_trimestre: p.a_fine_trimestre,
+    tasso_interessi: String(p.tasso_interessi ?? 0).replace(".", ","),
+    decorrenza_interessi: p.decorrenza_interessi ?? "",
     note: p.note ?? "",
   };
 }
@@ -139,11 +156,12 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
   const unica = atto.cadenza_rate === "Unica soluzione";
   const piano: PianoIn = {
     data_prima_scadenza: atto.data_prima_scadenza,
-    importo_totale: Number(
-      atto.importo_totale.includes(",") ? atto.importo_totale.replace(/\./g, "").replace(",", ".") : atto.importo_totale,
-    ),
+    importo_totale: num(atto.importo_totale),
     numero_rate: unica ? 1 : Number(atto.numero_rate),
     cadenza_rate: atto.cadenza_rate,
+    a_fine_trimestre: atto.cadenza_rate === "Trimestrale" && atto.a_fine_trimestre,
+    tasso_interessi: num(atto.tasso_interessi || "0") || 0,
+    decorrenza_interessi: atto.decorrenza_interessi || null,
   };
   const anteprima = useQuery({
     queryKey: ["anteprima", piano],
@@ -200,9 +218,19 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
     setStep((s) => s + 1);
   };
 
-  const setA = (k: keyof Atto) => (v: string) => setAtto((a) => ({ ...a, [k]: v }));
+  const setA = (k: keyof Atto) => (v: string) =>
+    setAtto((a) => {
+      const n = { ...a, [k]: v };
+      if (k === "tipo_atto" && v === "Avviso Bonario") {
+        // Regola AdE per gli avvisi bonari: trimestrali, rate successive a fine trimestre, 3,5% annuo
+        Object.assign(n, { cadenza_rate: "Trimestrale", a_fine_trimestre: true, tasso_interessi: "3,5", decorrenza_interessi: a.decorrenza_interessi || decorrenzaBonario(a.data_notifica) });
+      }
+      return n;
+    });
+
   const rate = anteprima.data ?? [];
   const slittate = rate.filter((r) => r.slittata).length;
+  const conInteressi = rate.some((r) => r.interessi > 0);
 
   // Comparison with the instalments written in the document.
   const pianoAtto = imp?.estrazione.piano_documento ?? [];
@@ -218,7 +246,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
   };
   const differenze = rate.filter((r) => dateDiff(r) || impDiff(r)).length;
   const extraAtto = pianoAtto.filter((a) => a.numero_rata > rate.length);
-  const cols = hasAtto ? 6 : 4;
+  const cols = (hasAtto ? 6 : 4) + (rate.some((r) => r.interessi > 0) ? 2 : 0);
 
   return (
     <div className="max-w-5xl rounded-xl border bg-card p-6 shadow-xs sm:p-8" data-testid="pratica-wizard">
@@ -319,6 +347,20 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
             <Label htmlFor="prima-scad">Data prima scadenza *</Label>
             <Input id="prima-scad" type="date" value={atto.data_prima_scadenza} onChange={(e) => setA("data_prima_scadenza")(e.target.value)} data-testid="input-data-prima-scadenza" />
           </div>
+          {atto.cadenza_rate === "Trimestrale" && (
+            <label className="flex items-center gap-2 text-sm sm:col-span-2">
+              <Checkbox checked={atto.a_fine_trimestre} onCheckedChange={(v) => setAtto((a) => ({ ...a, a_fine_trimestre: v === true }))} data-testid="input-fine-trimestre" />
+              Rate successive alla prima all'ultimo giorno di ogni trimestre (regola avvisi bonari)
+            </label>
+          )}
+          <div className="space-y-1.5">
+            <Label htmlFor="tasso">Interessi di dilazione (% annuo)</Label>
+            <Input id="tasso" inputMode="decimal" className="font-mono" value={atto.tasso_interessi} onChange={(e) => setA("tasso_interessi")(e.target.value)} data-testid="input-tasso-interessi" />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor="decorrenza">Interessi calcolati dal</Label>
+            <Input id="decorrenza" type="date" value={atto.decorrenza_interessi} onChange={(e) => setA("decorrenza_interessi")(e.target.value)} data-testid="input-decorrenza-interessi" />
+          </div>
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="note-pratica">Note</Label>
             <Textarea id="note-pratica" value={atto.note} onChange={(e) => setA("note")(e.target.value)} data-testid="input-note-pratica" />
@@ -357,7 +399,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
             <Table>
               <TableHeader>
                 <TableRow className="bg-slate-50 hover:bg-slate-50">
-                  {["Rata", "Data teorica", "Scadenza effettiva", "Importo", ...(hasAtto ? ["Nell'atto: data", "Nell'atto: importo"] : [])].map((h) => (
+                  {["Rata", "Data teorica", "Scadenza effettiva", ...(conInteressi ? ["Capitale", "Interessi"] : []), conInteressi ? "Totale rata" : "Importo", ...(hasAtto ? ["Nell'atto: data", "Nell'atto: importo"] : [])].map((h) => (
                     <TableHead key={h} className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">{h}</TableHead>
                   ))}
                 </TableRow>
@@ -382,6 +424,12 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
                         <span className="ml-2 font-sans text-xs text-muted-foreground">{giornoSettimana(r.data_scadenza_effettiva)}</span>
                         {r.slittata && <span className="ml-2 rounded bg-amber-100 px-1.5 py-0.5 font-sans text-[11px] text-amber-900">slittata</span>}
                       </TableCell>
+                      {conInteressi && (
+                        <>
+                          <TableCell className="font-mono text-sm text-muted-foreground">{formatEuro(r.quota_capitale)}</TableCell>
+                          <TableCell className="font-mono text-sm text-muted-foreground" data-testid="anteprima-interessi">{formatEuro(r.interessi)}</TableCell>
+                        </>
+                      )}
                       <TableCell className="font-mono">{formatEuro(r.importo_rata)}</TableCell>
                       {hasAtto && (
                         <>
@@ -407,7 +455,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
                 {extraAtto.map((a) => (
                   <TableRow key={`extra-${a.numero_rata}`} className="bg-rose-50/60" data-testid={`confronto-extra-${a.numero_rata}`}>
                     <TableCell className="font-mono text-rose-800">{a.numero_rata}</TableCell>
-                    <TableCell colSpan={3} className="text-sm text-rose-800">Rata presente nell'atto ma non nel piano ricalcolato</TableCell>
+                    <TableCell colSpan={conInteressi ? 5 : 3} className="text-sm text-rose-800">Rata presente nell'atto ma non nel piano ricalcolato</TableCell>
                     <TableCell className="font-mono text-sm font-semibold text-rose-800">{a.data_scadenza ? formatData(a.data_scadenza) : "—"}</TableCell>
                     <TableCell className="font-mono text-sm font-semibold text-rose-800">{a.importo != null ? formatEuro(a.importo) : "—"}</TableCell>
                   </TableRow>
@@ -417,6 +465,12 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
                 <TableFooter>
                   <TableRow>
                     <TableCell colSpan={3} className="font-medium">Totale piano</TableCell>
+                    {conInteressi && (
+                      <>
+                        <TableCell className="font-mono text-sm">{formatEuro(rate.reduce((s, r) => s + r.quota_capitale, 0))}</TableCell>
+                        <TableCell className="font-mono text-sm" data-testid="anteprima-totale-interessi">{formatEuro(rate.reduce((s, r) => s + r.interessi, 0))}</TableCell>
+                      </>
+                    )}
                     <TableCell className="font-mono font-semibold" data-testid="anteprima-totale">
                       {formatEuro(rate.reduce((s, r) => s + r.importo_rata, 0))}
                     </TableCell>

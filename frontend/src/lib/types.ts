@@ -35,6 +35,9 @@ export interface PianoIn {
   importo_totale: number;
   numero_rate: number;
   cadenza_rate: Cadenza;
+  a_fine_trimestre: boolean;
+  tasso_interessi: number;
+  decorrenza_interessi: string | null;
 }
 
 export interface RataAnteprima {
@@ -42,6 +45,8 @@ export interface RataAnteprima {
   data_scadenza_nominale: string;
   data_scadenza_effettiva: string;
   slittata: boolean;
+  quota_capitale: number;
+  interessi: number;
   importo_rata: number;
 }
 
@@ -66,9 +71,44 @@ export interface Pratica {
   importo_totale: number;
   numero_rate: number;
   cadenza_rate: Cadenza;
+  a_fine_trimestre: boolean;
+  tasso_interessi: number;
+  decorrenza_interessi: string | null;
+  totale_interessi: number;
   stato_pratica: StatoPratica;
   note: string | null;
+  soglia_decadenza: number | null;
+  decaduta_auto_at: string | null;
+  decadenza_motivo: string | null;
   created_at: string;
+}
+
+export type TipoRegola = "n_rate" | "rata_successiva" | "tolleranza" | "nessuna";
+
+export interface RegolaDecadenzaIn {
+  tipo_regola: TipoRegola;
+  soglia_rate: number;
+  tolleranza_giorni: number;
+}
+
+export interface RegolaDecadenza extends RegolaDecadenzaIn {
+  tipo_atto: TipoAtto;
+}
+
+export interface DecadenzaItem {
+  pratica_id: string;
+  cliente_id: string;
+  ragione_sociale: string;
+  referente_studio: string | null;
+  tipo_atto: TipoAtto;
+  numero_atto: string;
+  livello: "attenzione" | "superato";
+  motivo: string;
+  data_limite: string | null;
+  rate_scadute: number;
+  importo_scaduto: number;
+  stato_pratica: StatoPratica;
+  decaduta_auto: boolean;
 }
 
 export interface Scadenza {
@@ -77,6 +117,8 @@ export interface Scadenza {
   numero_rata: number;
   data_scadenza_effettiva: string;
   importo_rata: number;
+  quota_capitale: number | null;
+  interessi: number;
   stato: StatoScadenza;
   data_pagamento: string | null;
   note_pagamento: string | null;
@@ -145,6 +187,9 @@ export interface EstrazionePratica {
   numero_rate: number | null;
   cadenza_rate: Cadenza | null;
   data_prima_scadenza: string | null;
+  a_fine_trimestre: boolean;
+  tasso_interessi: number | null;
+  decorrenza_interessi: string | null;
   note: string | null;
 }
 
@@ -152,6 +197,14 @@ export interface RataAtto {
   numero_rata: number;
   data_scadenza: string | null;
   importo: number | null;
+  quota_capitale: number | null;
+  interessi: number | null;
+}
+
+export interface ConfrontoOut {
+  documento: Documento;
+  piano_documento: RataAtto[];
+  avvisi: string[];
 }
 
 export interface Estrazione {

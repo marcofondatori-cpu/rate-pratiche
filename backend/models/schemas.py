@@ -47,6 +47,9 @@ class PianoIn(BaseModel):
     importo_totale: float = Field(gt=0)
     numero_rate: int = Field(ge=1, le=240)
     cadenza_rate: Cadenza
+    a_fine_trimestre: bool = False  # rate successive all'ultimo giorno di ogni trimestre (avvisi bonari)
+    tasso_interessi: float = Field(default=0, ge=0, le=30)  # % annuo sulle rate successive alla prima
+    decorrenza_interessi: Optional[date] = None
 
 
 class RataAnteprima(BaseModel):
@@ -54,6 +57,8 @@ class RataAnteprima(BaseModel):
     data_scadenza_nominale: str
     data_scadenza_effettiva: str
     slittata: bool
+    quota_capitale: float
+    interessi: float
     importo_rata: float
 
 
@@ -78,8 +83,15 @@ class Pratica(BaseModel):
     importo_totale: float
     numero_rate: int
     cadenza_rate: Cadenza
+    a_fine_trimestre: bool = False
+    tasso_interessi: float = 0
+    decorrenza_interessi: Optional[str] = None
+    totale_interessi: float = 0
     stato_pratica: StatoPratica = "Attiva"
     note: Optional[str] = None
+    soglia_decadenza: Optional[int] = None  # override del numero di rate (es. 5 per vecchi piani ADER)
+    decaduta_auto_at: Optional[datetime] = None
+    decadenza_motivo: Optional[str] = None
     created_at: datetime = Field(default_factory=_now)
 
 
@@ -94,6 +106,8 @@ class Scadenza(BaseModel):
     numero_rata: int
     data_scadenza_effettiva: str
     importo_rata: float
+    quota_capitale: Optional[float] = None
+    interessi: float = 0
     stato: StatoScadenza = "Da pagare"
     data_pagamento: Optional[str] = None
     note_pagamento: Optional[str] = None
@@ -163,13 +177,28 @@ class EstrazionePratica(BaseModel):
     numero_rate: Optional[int] = None
     cadenza_rate: Optional[Cadenza] = None
     data_prima_scadenza: Optional[str] = None
+    a_fine_trimestre: bool = False
+    tasso_interessi: Optional[float] = None
+    decorrenza_interessi: Optional[str] = None
     note: Optional[str] = None
 
 
 class RataAtto(BaseModel):
     numero_rata: int
     data_scadenza: Optional[str] = None
-    importo: Optional[float] = None
+    importo: Optional[float] = None  # totale rata (capitale + interessi)
+    quota_capitale: Optional[float] = None
+    interessi: Optional[float] = None
+
+
+class ConfrontoOut(BaseModel):
+    documento: "Documento"
+    piano_documento: list[RataAtto]
+    avvisi: list[str] = []
+
+
+class ApplicaPianoIn(BaseModel):
+    rate: list[RataAtto] = Field(min_length=1, max_length=240)
 
 
 class Estrazione(BaseModel):
@@ -185,6 +214,40 @@ class ImportazioneOut(BaseModel):
     estrazione: Estrazione
     cliente_esistente: Optional[Cliente] = None
     pratica_duplicata_id: Optional[str] = None
+
+
+# ---------- Decadenza ----------
+TipoRegola = Literal["n_rate", "rata_successiva", "tolleranza", "nessuna"]
+
+
+class RegolaDecadenzaIn(BaseModel):
+    tipo_regola: TipoRegola
+    soglia_rate: int = Field(default=0, ge=0, le=100)
+    tolleranza_giorni: int = Field(default=0, ge=0, le=365)
+
+
+class RegolaDecadenza(RegolaDecadenzaIn):
+    tipo_atto: TipoAtto
+
+
+class DecadenzaItem(BaseModel):
+    pratica_id: str
+    cliente_id: str
+    ragione_sociale: str
+    referente_studio: Optional[str] = None
+    tipo_atto: TipoAtto
+    numero_atto: str
+    livello: Literal["attenzione", "superato"]
+    motivo: str
+    data_limite: Optional[str] = None
+    rate_scadute: int
+    importo_scaduto: float
+    stato_pratica: StatoPratica
+    decaduta_auto: bool
+
+
+class SogliaIn(BaseModel):
+    soglia_decadenza: Optional[int] = Field(default=None, ge=1, le=100)
 
 
 # ---------- Referenti / promemoria ----------

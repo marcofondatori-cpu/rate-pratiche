@@ -101,6 +101,7 @@ export default function ScadenzeTable({ rows, loading, error, showCliente = true
                 </TableCell>
                 <TableCell className="font-mono text-sm font-medium" data-testid="scadenza-importo">
                   {formatEuro(r.importo_rata)}
+                  {r.interessi > 0 && <p className="text-[11px] font-normal text-muted-foreground">di cui interessi {formatEuro(r.interessi)}</p>}
                 </TableCell>
                 <TableCell>
                   <StatusBadge badge={r.badge} testid="scadenza-badge" />

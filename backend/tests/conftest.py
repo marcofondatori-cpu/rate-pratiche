@@ -45,3 +45,33 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+import json
+
+CLERK_TEST_PATH = "/tmp/clerk_test.json"
+
+
+def _tokens() -> dict:
+    with open(CLERK_TEST_PATH) as f:
+        return json.load(f)
+
+
+@pytest.fixture(scope="session")
+def admin_headers() -> dict:
+    return {"Authorization": f"Bearer {_tokens()['admin']['token']}"}
+
+
+@pytest.fixture(scope="session")
+def collab_headers() -> dict:
+    return {"Authorization": f"Bearer {_tokens()['collab']['token']}"}
+
+
+@pytest.fixture
+def admin_client():
+    with httpx.Client(base_url=API_URL, timeout=30.0, headers={"Authorization": f"Bearer {_tokens()['admin']['token']}"}) as c:
+        yield c
+
+
+@pytest.fixture
+def collab_client():
+    with httpx.Client(base_url=API_URL, timeout=60.0, headers={"Authorization": f"Bearer {_tokens()['collab']['token']}"}) as c:
+        yield c

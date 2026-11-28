@@ -2,15 +2,17 @@ import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarClock, FilePlus2, Files, Landmark, MailCheck, ShieldCheck, Users } from "lucide-react";
+import { CalendarClock, CalendarDays, FilePlus2, Files, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
 import { apiGet, setTokenGetter } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Me } from "@/lib/types";
 import { ROLE_LABELS } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { STUDIO_NAME } from "@/lib/studio";
 
 const NAV = [
   { to: "/", label: "Scadenziario", icon: CalendarClock, testid: "nav-scadenziario", end: true },
+  { to: "/calendario", label: "Calendario", icon: CalendarDays, testid: "nav-calendario", end: false },
   { to: "/clienti", label: "Clienti", icon: Users, testid: "nav-clienti", end: false },
   { to: "/pratiche/nuova", label: "Nuova pratica", icon: FilePlus2, testid: "nav-nuova-pratica", end: false },
   { to: "/pratiche/importa", label: "Importa atti", icon: Files, testid: "nav-importa-atti", end: false },
@@ -23,8 +25,8 @@ function Brand() {
         <Landmark className="size-5" />
       </span>
       <div className="leading-tight">
-        <p className="font-heading text-[15px] font-bold tracking-tight text-white">Scadenziario</p>
-        <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Studio · Rate fiscali</p>
+        <p className="font-heading text-[15px] font-bold tracking-tight text-white" data-testid="studio-name">{STUDIO_NAME}</p>
+        <p className="text-[11px] uppercase tracking-[0.14em] text-slate-400">Scadenziario rate fiscali</p>
       </div>
     </div>
   );
@@ -67,6 +69,7 @@ function AuthedShell() {
     ? [
         ...NAV,
         { to: "/referenti", label: "Referenti e promemoria", icon: MailCheck, testid: "nav-referenti", end: false },
+        { to: "/regole", label: "Regole decadenza", icon: Scale, testid: "nav-regole", end: false },
         { to: "/utenti", label: "Collaboratori", icon: ShieldCheck, testid: "nav-utenti", end: false },
       ]
     : NAV;

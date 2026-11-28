@@ -1,13 +1,18 @@
 """Generazione piano rate con regola fiscale italiana: scadenze che cadono di sabato,
-domenica o festività nazionale slittano al primo giorno feriale successivo."""
+domenica o festività nazionale slittano al primo giorno feriale successivo.
+Opzioni: rate successive alla prima all'ultimo giorno di ogni trimestre solare (avvisi bonari)
+e interessi di dilazione sulle rate successive alla prima (tasso annuo, giorni/365 dalla decorrenza)."""
 
+import calendar
 from datetime import date, timedelta
 from decimal import ROUND_HALF_UP, Decimal
+from typing import Optional
 
 from dateutil.relativedelta import relativedelta
 
 FESTIVITA_FISSE = {(1, 1), (1, 6), (4, 25), (5, 1), (6, 2), (8, 15), (11, 1), (12, 8), (12, 25), (12, 26)}
 MESI_CADENZA = {"Unica soluzione": 0, "Mensile": 1, "Trimestrale": 3}
+C = Decimal("0.01")
 
 
 def is_festivo(d: date) -> bool:
@@ -20,22 +25,43 @@ def primo_giorno_feriale(d: date) -> date:
     return d
 
 
-def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, cadenza: str) -> list[dict]:
+def fine_trimestre(d: date, trimestri_dopo: int) -> date:
+    q = (d.month - 1) // 3 + trimestri_dopo
+    y, m = d.year + q // 4, (q % 4) * 3 + 3
+    return date(y, m, calendar.monthrange(y, m)[1])
+
+
+def decorrenza_avviso_bonario(data_elaborazione: date) -> date:
+    """Primo giorno del secondo mese successivo a quello di elaborazione della comunicazione."""
+    return (data_elaborazione.replace(day=1) + relativedelta(months=2))
+
+
+def genera_piano(prima_scadenza: date, importo_totale: float, numero_rate: int, cadenza: str,
+                 a_fine_trimestre: bool = False, tasso_interessi: float = 0.0,
+                 decorrenza_interessi: Optional[date] = None) -> list[dict]:
     n = 1 if cadenza == "Unica soluzione" else max(1, numero_rate)
     step = MESI_CADENZA.get(cadenza, 1)
-    totale = Decimal(str(importo_totale)).quantize(Decimal("0.01"), ROUND_HALF_UP)
-    base = (totale / n).quantize(Decimal("0.01"), ROUND_HALF_UP)
+    totale = Decimal(str(importo_totale)).quantize(C, ROUND_HALF_UP)
+    base = (totale / n).quantize(C, ROUND_HALF_UP)
+    tasso = Decimal(str(tasso_interessi or 0)) / 100
+    decorrenza = decorrenza_interessi or prima_scadenza
     piano = []
     for i in range(n):
-        # Ogni rata parte dalla data originale (31/01 → 28/02 → 31/03, senza deriva).
-        nominale = prima_scadenza + relativedelta(months=step * i)
-        importo = base if i < n - 1 else totale - base * (n - 1)  # l'ultima assorbe gli arrotondamenti
+        if i and a_fine_trimestre and cadenza == "Trimestrale":
+            nominale = fine_trimestre(prima_scadenza, i)
+        else:  # ogni rata parte dalla data originale (31/01 → 28/02 → 31/03, senza deriva)
+            nominale = prima_scadenza + relativedelta(months=step * i)
+        capitale = base if i < n - 1 else totale - base * (n - 1)  # l'ultima assorbe gli arrotondamenti
         effettiva = primo_giorno_feriale(nominale)
+        giorni = max(0, (effettiva - decorrenza).days)
+        interessi = (capitale * tasso * giorni / 365).quantize(C, ROUND_HALF_UP) if i and tasso else Decimal("0")
         piano.append({
             "numero_rata": i + 1,
             "data_scadenza_nominale": nominale.isoformat(),
             "data_scadenza_effettiva": effettiva.isoformat(),
             "slittata": effettiva != nominale,
-            "importo_rata": float(importo),
+            "quota_capitale": float(capitale),
+            "interessi": float(interessi),
+            "importo_rata": float(capitale + interessi),
         })
     return piano

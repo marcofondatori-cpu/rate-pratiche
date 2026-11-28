@@ -167,24 +167,31 @@ async def update_cliente(cliente_id: str, body: ClienteIn):
 
 
 # ---------- Pratiche ----------
+def _piano(b: PianoIn) -> list[dict]:
+    return genera_piano(b.data_prima_scadenza, b.importo_totale, b.numero_rate, b.cadenza_rate,
+                        b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi)
+
+
 @router.post("/pratiche/anteprima", response_model=list[RataAnteprima])
 async def anteprima_piano(body: PianoIn):
-    return genera_piano(body.data_prima_scadenza, body.importo_totale, body.numero_rate, body.cadenza_rate)
+    return _piano(body)
 
 
 @router.post("/pratiche", response_model=PraticaDettaglio, status_code=201)
 async def create_pratica(body: PraticaIn):
     if not await db.clienti.find_one({"id": body.cliente_id}, {"_id": 1}):
         raise HTTPException(status_code=404, detail="Cliente non trovato")
-    piano = genera_piano(body.data_prima_scadenza, body.importo_totale, body.numero_rate, body.cadenza_rate)
+    piano = _piano(body)
     pratica = Pratica(
-        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id"}),
+        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id", "decorrenza_interessi"}),
         numero_rate=len(piano),
         data_notifica=body.data_notifica.isoformat() if body.data_notifica else None,
+        decorrenza_interessi=body.decorrenza_interessi.isoformat() if body.decorrenza_interessi else None,
+        totale_interessi=round(sum(r["interessi"] for r in piano), 2),
     )
     scadenze = [
-        Scadenza(pratica_id=pratica.id, numero_rata=r["numero_rata"],
-                 data_scadenza_effettiva=r["data_scadenza_effettiva"], importo_rata=r["importo_rata"])
+        Scadenza(pratica_id=pratica.id, numero_rata=r["numero_rata"], data_scadenza_effettiva=r["data_scadenza_effettiva"],
+                 importo_rata=r["importo_rata"], quota_capitale=r["quota_capitale"], interessi=r["interessi"])
         for r in piano
     ]
     await db.pratiche.insert_one(pratica.model_dump())
@@ -197,8 +204,15 @@ async def create_pratica(body: PraticaIn):
 
 @router.patch("/pratiche/{pratica_id}/stato", response_model=Pratica)
 async def set_stato_pratica(pratica_id: str, body: PraticaStatoIn):
+    prev = await db.pratiche.find_one({"id": pratica_id}, P)
+    if not prev:
+        raise HTTPException(status_code=404, detail="Pratica non trovata")
+    update: dict = {"stato_pratica": body.stato_pratica}
+    if prev["stato_pratica"] == "Decaduta" and body.stato_pratica != "Decaduta":
+        # riattivata a mano: non farla ridecadere in automatico e toglila dall'elenco delle decadute automatiche
+        update.update({"decadenza_override": True, "decaduta_auto_at": None})
     doc = await db.pratiche.find_one_and_update(
-        {"id": pratica_id}, {"$set": {"stato_pratica": body.stato_pratica}}, projection=P, return_document=True
+        {"id": pratica_id}, {"$set": update}, projection=P, return_document=True
     )
     if not doc:
         raise HTTPException(status_code=404, detail="Pratica non trovata")

@@ -5,12 +5,13 @@ import { toast } from "sonner";
 import { AlertTriangle, CalendarRange, Download, FilePlus2, RotateCcw, Timer } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import DecadenzaPanel from "@/components/DecadenzaPanel";
 import FieldSelect from "@/components/FieldSelect";
 import PageHeader from "@/components/PageHeader";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiDownload, apiGet, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
-import type { ClienteListItem, Riepilogo, ScadenzaRow } from "@/lib/types";
+import type { ClienteListItem, DecadenzaItem, Riepilogo, ScadenzaRow } from "@/lib/types";
 import { STATI_SCADENZA, TIPI_ATTO } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -63,6 +64,7 @@ export default function Dashboard() {
   const [exporting, setExporting] = useState(false);
 
   const riepilogo = useQuery({ queryKey: ["riepilogo"], queryFn: () => apiGet<Riepilogo>("/scadenze/riepilogo") });
+  const decadenze = useQuery({ queryKey: ["decadenza"], queryFn: () => apiGet<DecadenzaItem[]>("/decadenza") });
   const scadenze = useQuery({ queryKey: ["scadenze", qs], queryFn: () => apiGet<ScadenzaRow[]>(`/scadenze?${qs}`) });
   const clienti = useQuery({ queryKey: ["clienti", ""], queryFn: () => apiGet<ClienteListItem[]>("/clienti") });
   const referenti = useQuery({ queryKey: ["referenti"], queryFn: () => apiGet<string[]>("/clienti/referenti") });
@@ -132,6 +134,8 @@ export default function Dashboard() {
           delay={120}
         />
       </div>
+
+      <DecadenzaPanel items={decadenze.isError ? [] : decadenze.data ?? []} />
 
       <div className="mb-4 rounded-lg border bg-card p-4 shadow-xs" data-testid="filters-bar">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-6">

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ClerkProvider } from "@clerk/react";
 import { itIT } from "@clerk/localizations";
+import { STUDIO_NAME } from "@/lib/studio";
 
 // The Italian pack leaves the combined sign-in/up titles untranslated: fill them in.
 const localization = {
@@ -10,7 +11,7 @@ const localization = {
     ...itIT.signIn,
     start: {
       ...itIT.signIn?.start,
-      titleCombined: "Accedi a {{applicationName}}",
+      titleCombined: `Accedi · ${STUDIO_NAME}`,
       subtitleCombined: "Area riservata ai collaboratori dello studio",
     },
   },

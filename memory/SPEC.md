@@ -48,5 +48,18 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 ## Login in italiano
 - ClerkAuthProvider: `localization` = itIT (@clerk/localizations 4.28.0) + titoli combinati tradotti a mano.
 
+## Interessi di dilazione e fine trimestre (fix segnalato dall'utente: piani diversi dall'AdE)
+- PianoIn: `a_fine_trimestre` (rate successive alla prima all'ultimo giorno di ogni trimestre solare, poi slittamento festivi), `tasso_interessi` (% annuo), `decorrenza_interessi`. Interessi solo dalla 2ª rata: quota_capitale × tasso × giorni(decorrenza→scadenza effettiva)/365, arrotondati al centesimo; importo_rata = capitale + interessi. Scadenza ha quota_capitale + interessi; Pratica ha totale_interessi.
+- Avviso Bonario (wizard e AI): trimestrale, fine trimestre, 3,5%, decorrenza = 1° giorno del 2° mese dopo la data di elaborazione/notifica. Esempio reale: elaborazione 20/07/2026, 1ª rata 23/10/2026 → 2ª 31/03/2027 interessi 15,09 €.
+- Confronto con piano AdE su pratica esistente: scheda cliente → "Confronta con il piano dell'Agenzia" (POST /api/pratiche/{id}/confronta, file allegato alla pratica) → dialog con differenze; "Usa il piano dell'Agenzia" (PUT /api/pratiche/{id}/piano) sostituisce le rate non pagate (le pagate restano; rate non pagate oltre l'ultima del piano AdE vengono rimosse).
+
+## Calendario e decadenza
+- `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
+- Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.
+
+## Branding
+- Nome studio "Atena Consulting srl" (frontend/src/lib/studio.ts): sidebar, login, titolo pagina, mittente/intestazione email.
+
 ## Seed (backend/seed.py, idempotente)
+- 28/11/2026: database di anteprima AZZERATO su richiesta dell'utente (clienti, pratiche, scadenze, documenti, referenti, log). NON rieseguire seed.py: l'utente parte da archivio vuoto. Restano users e regole_decadenza.
 4 clienti demo (Rossi Costruzioni S.r.l., Bianchi Mario, Trattoria Da Luigi S.n.c., Verdi Anna), 6 pratiche con date relative a oggi (rate pagate, in ritardo, entro 7 giorni, future). Referenti: "Marco Fondatori", "Giulia Neri".

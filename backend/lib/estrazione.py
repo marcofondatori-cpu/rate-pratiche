@@ -10,6 +10,7 @@ from typing import Optional
 
 from emergentintegrations.llm.chat import FileContent, LlmChat, StreamDone, TextDelta, UserMessage
 
+from lib.rate import decorrenza_avviso_bonario
 from models.schemas import ENTI, TIPI_ATTO, EstrazioneCliente, EstrazionePratica, Estrazione, RataAtto
 
 logger = logging.getLogger(__name__)
@@ -30,9 +31,12 @@ Estrai i dati e rispondi SOLO con un oggetto JSON valido, senza testo prima o do
    "numero_rate": int|null,
    "cadenza_rate": "Unica soluzione"|"Mensile"|"Trimestrale"|null,
    "data_prima_scadenza": "YYYY-MM-DD"|null,
+   "a_fine_trimestre": bool,
+   "tasso_interessi": number|null,
+   "decorrenza_interessi": "YYYY-MM-DD"|null,
    "note": str|null
  }},
- "piano_documento": [{{"numero_rata": int, "data_scadenza": "YYYY-MM-DD"|null, "importo": number|null}}],
+ "piano_documento": [{{"numero_rata": int, "data_scadenza": "YYYY-MM-DD"|null, "quota_capitale": number|null, "interessi": number|null, "importo": number|null}}],
  "avvisi": [str],
  "confidenza": "alta"|"media"|"bassa"
 }}
@@ -42,11 +46,14 @@ Regole:
 - ente: Agenzia delle Entrate per avvisi bonari/accertamenti; ADER per cartelle e rottamazioni (Agenzia delle Entrate-Riscossione); INPS; "Comune/Tributi Locali" per IMU/TARI ecc.
 - numero_atto: numero della cartella, codice atto / protocollo della comunicazione, o identificativo della definizione.
 - importo_totale: importo complessivo da pagare in euro (numero con il punto decimale, es. 1234.56). Se c'è un piano rate, la somma delle rate.
-- Se l'atto riporta un piano rate, usa numero rate, cadenza e data della prima rata. Rottamazione: rate di solito trimestrali (o la cadenza indicata). Avviso bonario: rate trimestrali se rateizzato.
+- Se l'atto riporta un piano rate, usa numero rate, cadenza e data della prima rata. Rottamazione: rate di solito trimestrali (o la cadenza indicata).
+- Avvisi bonari / comunicazioni di irregolarità: le rate sono SEMPRE trimestrali (mai mensili); numero_rate = massimo indicato (8 o 20); le rate successive alla prima scadono l'ultimo giorno di ciascun trimestre successivo → "a_fine_trimestre": true; interessi di dilazione 3,5% annuo ("tasso_interessi": 3.5) dal primo giorno del secondo mese successivo alla data di elaborazione ("decorrenza_interessi").
+- "data_notifica": se manca la data di notifica usa la data di elaborazione della comunicazione.
+- "tasso_interessi": tasso annuo degli interessi di rateazione/dilazione se indicato nell'atto, altrimenti null. "a_fine_trimestre" false se non indicato.
 - Se non c'è rateizzazione: numero_rate 1 e cadenza "Unica soluzione".
-- Se la data della prima scadenza non è scritta, stimala (avviso bonario: notifica + 30 giorni; cartella: notifica + 60 giorni) e segnalalo in "avvisi".
+- Se la data della prima scadenza non è scritta, stimala (avviso bonario: 60 giorni dalla notifica, escludendo la sospensione dal 1° agosto al 4 settembre; cartella: notifica + 60 giorni) e segnalalo in "avvisi".
 - note: breve sintesi in italiano (anni d'imposta, tributi, sanzioni) max 300 caratteri.
-- "piano_documento": SOLO le rate scritte esplicitamente nell'atto (tabella o elenco con data e/o importo), una voce per rata. Se l'atto indica solo la prima rata, metti solo quella. Se non c'è nessuna rata scritta, lista vuota. Non calcolare rate non scritte.
+- "piano_documento": per ogni rata importo = totale della rata comprensivo di interessi; quota_capitale e interessi se indicati. SOLO le rate scritte esplicitamente nell'atto (tabella o elenco con data e/o importo), una voce per rata. Se l'atto indica solo la prima rata, metti solo quella. Se non c'è nessuna rata scritta, lista vuota. Non calcolare rate non scritte.
 - "avvisi": elenca in italiano ogni dato incerto, illeggibile o stimato. Non inventare: se un dato manca usa null.
 """
 
@@ -63,6 +70,13 @@ def _clean_date(v) -> Optional[str]:
     try:
         return date.fromisoformat(str(v)[:10]).isoformat() if v else None
     except ValueError:
+        return None
+
+
+def _num(v) -> Optional[float]:
+    try:
+        return round(float(v), 2) if v is not None else None
+    except (TypeError, ValueError):
         return None
 
 
@@ -83,12 +97,19 @@ def _normalize(raw: dict) -> Estrazione:
         n = None
     if cad == "Unica soluzione":
         n = 1
+    fine_trim = bool(p.get("a_fine_trimestre"))
+    tasso = _num(p.get("tasso_interessi"))
+    if tipo == "Avviso Bonario" and (n or 1) > 1:  # regola AdE: trimestrali, fine trimestre, 3,5%
+        cad, fine_trim, tasso = "Trimestrale", True, tasso if tasso is not None else 3.5
     notifica = _clean_date(p.get("data_notifica"))
     prima = _clean_date(p.get("data_prima_scadenza"))
     if not prima and notifica:
-        giorni = 60 if tipo == "Cartella Esattoriale" else 30
+        giorni = 60
         prima = (date.fromisoformat(notifica) + timedelta(days=giorni)).isoformat()
-        avvisi.append(f"Data prima scadenza non trovata: stimata a {giorni} giorni dalla notifica, verificala.")
+        avvisi.append(f"Data prima scadenza non trovata: stimata a {giorni} giorni dalla notifica (senza sospensione estiva), verificala.")
+    decorrenza = _clean_date(p.get("decorrenza_interessi"))
+    if tasso and not decorrenza and notifica:
+        decorrenza = decorrenza_avviso_bonario(date.fromisoformat(notifica)).isoformat()
     cf = re.sub(r"\s+", "", str(c.get("codice_fiscale_piva") or "")).upper() or None
     piano = []
     for i, r in enumerate(raw.get("piano_documento") or []):
@@ -102,14 +123,16 @@ def _normalize(raw: dict) -> Estrazione:
             num = int(r.get("numero_rata") or i + 1)
         except (TypeError, ValueError):
             num = i + 1
-        piano.append(RataAtto(numero_rata=num, data_scadenza=_clean_date(r.get("data_scadenza")), importo=imp_r))
+        piano.append(RataAtto(numero_rata=num, data_scadenza=_clean_date(r.get("data_scadenza")), importo=imp_r,
+                              quota_capitale=_num(r.get("quota_capitale")), interessi=_num(r.get("interessi"))))
     return Estrazione(
         piano_documento=piano,
         cliente=EstrazioneCliente(ragione_sociale=c.get("ragione_sociale") or None, codice_fiscale_piva=cf,
                                   email=c.get("email") or None),
         pratica=EstrazionePratica(tipo_atto=tipo, ente=ente, numero_atto=p.get("numero_atto") or None,
                                   data_notifica=notifica, importo_totale=importo, numero_rate=n, cadenza_rate=cad,
-                                  data_prima_scadenza=prima, note=(p.get("note") or None)),
+                                  data_prima_scadenza=prima, a_fine_trimestre=fine_trim, tasso_interessi=tasso,
+                                  decorrenza_interessi=decorrenza, note=(p.get("note") or None)),
         avvisi=avvisi,
         confidenza=raw.get("confidenza") if raw.get("confidenza") in ("alta", "media", "bassa") else "media",
     )

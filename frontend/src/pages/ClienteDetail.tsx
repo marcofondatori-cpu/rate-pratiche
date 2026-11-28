@@ -4,14 +4,17 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowLeft, FilePlus2, Mail, Pencil, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import ClienteFormDialog from "@/components/ClienteFormDialog";
+import { DecadenzaBadge } from "@/components/DecadenzaPanel";
 import DocumentiPratica from "@/components/DocumentiPratica";
+import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
-import type { ClienteDettaglio, Pratica, ScadenzaRow, StatoPratica } from "@/lib/types";
+import type { ClienteDettaglio, DecadenzaItem, Pratica, ScadenzaRow, StatoPratica } from "@/lib/types";
 import { STATI_PRATICA } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +24,16 @@ const STATO_TONE: Record<StatoPratica, string> = {
   Decaduta: "bg-rose-100 text-rose-900",
 };
 
-function PraticaCard({ p, scadenze }: { p: Pratica; scadenze: ScadenzaRow[] }) {
+function PraticaCard({ p, scadenze, decadenza }: { p: Pratica; scadenze: ScadenzaRow[]; decadenza?: DecadenzaItem }) {
+  const [soglia, setSoglia] = useState(p.soglia_decadenza ? String(p.soglia_decadenza) : "");
+  const saveSoglia = useMutation({
+    mutationFn: (v: number | null) => apiPatch<Pratica>(`/pratiche/${p.id}/soglia`, { soglia_decadenza: v }),
+    onSuccess: () => {
+      queryClient.invalidateQueries();
+      toast.success("Soglia di decadenza aggiornata");
+    },
+    onError: (e) => toast.error(errorMessage(e, "Soglia non valida")),
+  });
   const pagate = scadenze.filter((s) => s.stato === "Pagata");
   const versato = pagate.reduce((s, x) => s + x.importo_rata, 0);
   const pct = p.importo_totale > 0 ? Math.min(100, (versato / p.importo_totale) * 100) : 0;
@@ -54,6 +66,36 @@ function PraticaCard({ p, scadenze }: { p: Pratica; scadenze: ScadenzaRow[] }) {
         <dt className="text-muted-foreground">Importo</dt>
         <dd className="text-right font-mono font-medium">{formatEuro(p.importo_totale)}</dd>
       </dl>
+      {decadenza && (
+        <div className="mt-3 rounded-md border border-rose-200 bg-rose-50/70 p-2.5 text-xs text-rose-900" data-testid="pratica-decadenza-info">
+          <DecadenzaBadge d={decadenza} />
+          <p className="mt-1.5">{decadenza.motivo}{decadenza.data_limite ? ` · limite ${formatData(decadenza.data_limite)}` : ""}</p>
+        </div>
+      )}
+      {p.tipo_atto === "Cartella Esattoriale" && (
+        <form
+          className="mt-3 flex items-center gap-2 text-xs text-muted-foreground"
+          onSubmit={(e) => {
+            e.preventDefault();
+            saveSoglia.mutate(soglia.trim() ? Number(soglia) : null);
+          }}
+        >
+          <span>Decade dopo</span>
+          <Input
+            type="number"
+            min={1}
+            placeholder="regola"
+            value={soglia}
+            onChange={(e) => setSoglia(e.target.value)}
+            className="h-7 w-20 bg-white text-xs"
+            data-testid={`pratica-soglia-input-${p.id}`}
+          />
+          <span>rate</span>
+          <Button type="submit" size="xs" variant="outline" disabled={saveSoglia.isPending} data-testid={`pratica-soglia-save-${p.id}`}>
+            Salva
+          </Button>
+        </form>
+      )}
       <div className="mt-4">
         <div className="flex justify-between text-xs text-muted-foreground">
           <span>{pagate.length}/{scadenze.length} rate pagate</span>
@@ -73,6 +115,7 @@ function PraticaCard({ p, scadenze }: { p: Pratica; scadenze: ScadenzaRow[] }) {
         />
       </div>
       <DocumentiPratica praticaId={p.id} />
+      <ConfrontoPianoAde p={p} scadenze={scadenze} />
     </div>
   );
 }
@@ -81,6 +124,8 @@ export default function ClienteDetail() {
   const { id = "" } = useParams();
   const [editing, setEditing] = useState(false);
   const q = useQuery({ queryKey: ["cliente", id], queryFn: () => apiGet<ClienteDettaglio>(`/clienti/${id}`) });
+  const dec = useQuery({ queryKey: ["decadenza"], queryFn: () => apiGet<DecadenzaItem[]>("/decadenza") });
+  const decByPratica = new Map((dec.isError ? [] : dec.data ?? []).map((x) => [x.pratica_id, x]));
   const d = q.isError ? undefined : q.data;
   const c = d?.cliente;
 
@@ -125,7 +170,7 @@ export default function ClienteDetail() {
       )}
       <div className="mb-10 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
         {d?.pratiche.map((p) => (
-          <PraticaCard key={p.id} p={p} scadenze={d.scadenze.filter((s) => s.pratica_id === p.id)} />
+          <PraticaCard key={p.id} p={p} decadenza={decByPratica.get(p.id)} scadenze={d.scadenze.filter((s) => s.pratica_id === p.id)} />
         ))}
       </div>
 

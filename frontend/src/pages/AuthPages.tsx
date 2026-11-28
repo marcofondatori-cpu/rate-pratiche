@@ -1,4 +1,5 @@
 import { SignIn, SignUp } from "@clerk/react";
+import { STUDIO_NAME } from "@/lib/studio";
 import { CalendarCheck2, Landmark, ShieldCheck } from "lucide-react";
 
 function BrandPanel() {
@@ -10,7 +11,7 @@ function BrandPanel() {
       />
       <div className="relative flex items-center gap-3">
         <span className="grid size-10 place-items-center rounded-md bg-sky-600"><Landmark className="size-5" /></span>
-        <span className="font-heading text-lg font-bold tracking-tight">Scadenziario Studio</span>
+        <span className="font-heading text-lg font-bold tracking-tight" data-testid="auth-studio-name">{STUDIO_NAME}</span>
       </div>
       <div className="relative max-w-md">
         <h1 className="font-heading text-[44px] font-bold leading-[1.05] tracking-tight">
@@ -25,7 +26,7 @@ function BrandPanel() {
           <li className="flex items-center gap-2"><ShieldCheck className="size-4 text-sky-400" /> Accesso riservato ai collaboratori autorizzati</li>
         </ul>
       </div>
-      <p className="relative text-xs text-slate-500">Area riservata dello studio</p>
+      <p className="relative text-xs text-slate-500">Area riservata · {STUDIO_NAME}</p>
     </div>
   );
 }

@@ -1,0 +1,96 @@
+{
+  "iteration": 1,
+  "mode": "retest",
+  "summary": "Re-ran existing backend suite (8/8 passed) and 4 existing browser checks (all passed, 2 flaky-on-first-attempt due to Clerk ticket reuse / 429 rate limiting from rapid consecutive sign-ins, not app bugs). Added 3 new browser checks for the 3 criteria in this briefing's acceptance_matrix (confronto piano AdE UI, admin menu hidden from collaboratore, multi-document import regression incl. dashboard filters/export) - all passed.",
+  "passed": 8,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Avviso bonario: interessi 3,5% calcolati a fine trimestre (pre-existing, re-verified)",
+      "name": "test_tscheck_avviso_bonario_interessi.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: 8 passed in 18.06s (full suite incl. this file); POST /api/pratiche with tipo_atto=Avviso Bonario returns rate with correct giorni/365 interest accrual"
+    },
+    {
+      "criterion": "Confronta piano con l'Agenzia (API) (pre-existing, re-verified)",
+      "name": "test_tscheck_confronta_piano_agenzia.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: part of the 8 passed; POST /api/pratiche/{id}/confronta + PUT /api/pratiche/{id}/piano assertions green"
+    },
+    {
+      "criterion": "Decadenza automatica pratiche (pre-existing, re-verified)",
+      "name": "test_tscheck_decadenza_automatica.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: part of the 8 passed"
+    },
+    {
+      "criterion": "Regole decadenza admin-only (pre-existing, re-verified)",
+      "name": "test_tscheck_regole_decadenza_admin_only.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "pytest: part of the 8 passed; non-admin PUT /api/regole rejected"
+    },
+    {
+      "criterion": "Branding nome studio (pre-existing, re-verified)",
+      "name": "studio-name-branding",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran twice (localhost and public preview URL https://rate-pratiche--8gho0jxk.preview.emergentagent.com) - both passed; sign-in page and sidebar show 'Atena Consulting srl', page title matches"
+    },
+    {
+      "criterion": "Calendario mensile mostra rate (pre-existing, re-verified)",
+      "name": "calendario-mensile-mostra-rate",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "First run failed with 'This sign in token has already been used' (Clerk ticket consumed by an earlier check in the same batch, not an app bug); passed cleanly on rerun with a freshly generated ticket (make_test_users.py). Confirms calendario-grid, day detail, segna-pagata/annulla-pagamento flow all work."
+    },
+    {
+      "criterion": "Regole decadenza - admin edita soglie (pre-existing, re-verified)",
+      "name": "regole-decadenza-admin-edita",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Edited and restored regola-tolleranza-rottamazione value successfully"
+    },
+    {
+      "criterion": "Wizard avviso bonario - interessi auto-calcolati (pre-existing, re-verified)",
+      "name": "wizard-avviso-bonario-interessi",
+      "lane": "browser",
+      "status": "flaky",
+      "evidence": "First run failed with 9x HTTP 429 from Clerk (rate-limited after several rapid consecutive sign-ins in this session, not an app bug); passed cleanly after a short cooldown + fresh ticket. Interest defaults (3,5%, trimestrale, fine trimestre) and per-rata interest amounts verified correct."
+    },
+    {
+      "criterion": "Confronto con piano AdE su pratica esistente (UI) - new criterion",
+      "name": "confronta-piano-ade-ui",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created tscheck- cliente+pratica (Rottamazione, 4 rate @450 on 15/02,15/05,15/08,15/11/2027), uploaded rottamazione_test.png via btn-confronta-piano-<id>, confronto-piano-dialog opened with multiple [data-diff=true] cells (dates+amounts differ from the 500EUR/31-01..31-10 AdE plan), clicked confronto-piano-applica -> scadenze-table updated to 31/01/2027 and 500,00, and documenti-pratica-<id> lists rottamazione_test as attached document."
+    },
+    {
+      "criterion": "Menu admin nascosto al collaboratore - new criterion",
+      "name": "menu-admin-nascosto-collaboratore",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Signed in as collab+clerk_test@studio.it: nav-regole, nav-referenti, nav-utenti all absent (count 0) from the sidebar; nav-calendario, nav-importa-atti, nav-scadenziario, nav-clienti, nav-nuova-pratica all visible. Direct navigation to /regole did not surface admin UI."
+    },
+    {
+      "criterion": "Regressione importazione multipla - new criterion",
+      "name": "importa-multipla-regressione",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Uploaded avviso_test.png + rottamazione_test.png together via coda-input; both read (coda-progress reached 'da rivedere'), reviewed one at a time through wizard steps (cliente->atto->anteprima->salva) for both, coda-completata showed '2 pratiche salvate'; dashboard filters-bar + filter-tipo-atto + filters-reset worked, btn-esporta-excel triggered a real .xlsx download."
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "2 of the pre-existing browser checks (calendario-mensile-mostra-rate, wizard-avviso-bonario-interessi) failed on first attempt purely due to Clerk sign-in-ticket reuse / rate limiting when multiple checks run back-to-back in the same session (tickets are single-use; make_test_users.py was re-run before each check in this session). Recommend spacing out consecutive Clerk ticket logins (or minting one ticket per check) in future CI runs to avoid false negatives - not an application defect."
+  ],
+  "retest_needed": false,
+  "notes": [
+    "Backend suite: 8/8 passed (python -m pytest -q under /app/backend/tests). No new backend test file was needed - all 3 new criteria in this briefing are UI-facing flows already covered by existing backend coverage (confronta-piano API) or are purely frontend/role-based (menu visibility) / an orchestration of already-tested endpoints (multi-import), so no net-new API-bearing criterion required a new pytest file.",
+      "Spec deviations noted and not treated as bugs: email delivery 402 insufficient_credits (Emergent credits, infra not app bug); interest day-count (giorni/365) can differ by cents from the official AdE plan by design.",
+    "No application code was modified. 0 bugs found across 11 checks (4 backend + 7 browser) spanning all acceptance_matrix criteria plus the seed-fact regression list."
+  ]
+}

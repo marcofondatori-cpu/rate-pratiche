@@ -9,6 +9,8 @@ import Dashboard from "@/pages/Dashboard";
 import NuovaPratica from "@/pages/NuovaPratica";
 import ImportaCoda from "@/pages/ImportaCoda";
 import Referenti from "@/pages/Referenti";
+import Calendario from "@/pages/Calendario";
+import RegoleDecadenza from "@/pages/RegoleDecadenza";
 import Utenti from "@/pages/Utenti";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
@@ -25,6 +27,8 @@ export default function App() {
           <Route path="/pratiche/nuova" element={<NuovaPratica />} />
           <Route path="/pratiche/importa" element={<ImportaCoda />} />
           <Route path="/referenti" element={<Referenti />} />
+          <Route path="/calendario" element={<Calendario />} />
+          <Route path="/regole" element={<RegoleDecadenza />} />
           <Route path="/utenti" element={<Utenti />} />
           <Route path="*" element={<Dashboard />} />
         </Route>

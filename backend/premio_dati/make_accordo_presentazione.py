@@ -120,7 +120,7 @@ A += [tab(rows, [74 * mm, 14 * mm, 26 * mm, 28 * mm, 26 * mm], bold_last=True),
           [85 * mm, 85 * mm], head=False),
       PageBreak(),
       Paragraph("Allegato A · Simulazione con i dati gennaio–ottobre 2026 (indicativa)", S["h1"]),
-      Paragraph(f"Soglia = risultato di base gen–ott 2026; obiettivo = base migliorata del {ap.MIGL:.0%}. Con gli obiettivi raggiunti si eroga il monte pieno di {eur(ap.MONTE)}: "
+      Paragraph(f"Soglia = risultato di base gen–ott 2026; obiettivo = base migliorata della percentuale fissata per ciascun indicatore ({ap.MIGL_TXT}). Con gli obiettivi raggiunti si eroga il monte pieno di {eur(ap.MONTE)}: "
                 "la tabella dei dipendenti riporta il premio con il monte pieno.", S["p"]),
       Paragraph("Valori calcolati dai dati aziendali 2026, con soglie e obiettivi di prova. La simulazione non costituisce impegno: il premio dovuto risulterà dai dati "
                 "verificati al termine del periodo e dal confronto con il 2025.", S["s"]), Spacer(1, 6)]
@@ -217,7 +217,7 @@ rows = [["Indicatore", "Peso", "Soglia", "Obiettivo", "Risultato", "Raggiunto"]]
 for (n, w, dz, s, o, res, g_) in ap.ind: rows.append([Paragraph(n, S["c"]), f"{w:.0%}", val(s, n), val(o, n), val(res, n), pct(g_)])
 rows.append(["Quota aziendale raggiunta", "", "", "", "", pct(ap.QUOTA)])
 Pz += [Paragraph("4 · Il premio proposto", S["slide"]),
-       Paragraph(f"Monte premi {eur(ap.MONTE)} erogato per intero con gli indicatori migliorati del {ap.MIGL:.0%} rispetto alla base 2026 · ripartito in base alle ore valide "
+       Paragraph(f"Monte premi {eur(ap.MONTE)} erogato per intero quando ogni indicatore raggiunge il proprio miglioramento rispetto alla base 2026 · ripartito in base alle ore valide "
                  f"(regola C: contano ferie, ROL, festività e malattia fino a {FR} ore).", S["lead"]),
        tab(rows, [95 * mm, 18 * mm, 30 * mm, 30 * mm, 30 * mm, 30 * mm], bold_last=True, fs=9.5), Spacer(1, 8),
        kpi([("Premio lordo più alto", eur(max(d["lordo"] for d in ap.dip)), "monte pieno, chi ha più ore valide"), ("Totale premi lordi", eur(TOT_L), f"monte pieno · {sum(1 for d in ap.dip if d['lordo'])} dipendenti"),
@@ -230,7 +230,7 @@ ser = [[round(min(ap.LIM, ap.MONTE * q * d["quota_ore"]), 2) for d in elig] for 
 AMBER = colors.HexColor("#B45309")
 ch = chart("bar", cogn, ser, [n for n, _ in SCN], [colors.HexColor("#94A3B8"), SKY, AMBER, GREEN], h=88 * mm, fmt="%.0f €")
 trep = lambda r, q: sum(ap.MONTE * q * d["quota_ore"] for d in elig if d["rep"] == r)  # noqa: E731
-rows = [["Quota obiettivi (miglioramento con regola 30% / 50%)", "Base", "50% (+15% / +25%)", "75% (+22,5% / +37,5%)", "100% (+30% / +50%)"],
+rows = [["Parte del miglioramento raggiunta", "Base", "50% (metà)", "75% (tre quarti)", "100% (obiettivi)"],
         ["Laboratorio (4 persone)"] + [eur(trep("Laboratorio", q)) for _, q in SCN],
         ["Punto vendita"] + [eur(trep("Negozio", q)) for _, q in SCN],
         ["Totale premi lordi"] + [eur(ap.MONTE * q) for _, q in SCN],
@@ -241,15 +241,16 @@ Pz += [Paragraph("5 · Il premio per dipendente al 50%, 75% e 100% degli obietti
 need = lambda s_, o_, q: s_ + q * (o_ - s_)  # noqa: E731
 dlt = lambda v, n: (("+" if v >= 0 else "−") + (f"{abs(v) * 100:.1f} punti".replace(".", ",") if "Incidenza" in n else eur(abs(v))))  # noqa: E731
 tgt = lambda s_, dz, m: s_ * (1 + m) if dz == "più alto" else s_ * (1 - m)  # noqa: E731
-rows = [["Indicatore", "Peso", "Base 2026", "30% · per il 75%", "30% · per il 100%", "50% · per il 75%", "50% · per il 100%"]]
+rows = [["Indicatore", "Peso", "Base 2026", "Miglioramento", "Per il 50%", "Per il 75%", "Per il 100%"]]
 for (n, w, dz, s_, o_, res, g_) in ap.ind:
-    rows.append([Paragraph(n, S["c"]), f"{w:.0%}", val(s_, n)] + [val(tgt(s_, dz, m * q), n) for m in (0.30, 0.50) for q in (0.75, 1.0)])
+    m = ap.MIGL_IND[n]
+    rows.append([Paragraph(n, S["c"]), f"{w:.0%}", val(s_, n), ("−" if dz == "più basso" else "+") + f"{m:.0%}"] + [val(tgt(s_, dz, m * q), n) for q in (0.5, 0.75, 1.0)])
 va = next(i for i in ap.ind if i[0].startswith("Valore aggiunto"))
-Pz += [Paragraph("6 · Quali risultati servono: regola del 30% o del 50%", S["slide"]),
+Pz += [Paragraph("6 · Quali risultati servono: miglioramento diverso per indicatore", S["slide"]),
        Paragraph("Risultato che ogni indicatore deve raggiungere se tutti migliorano insieme. Base = gen–ott 2026, da sostituire con il 2025.", S["lead"]),
        tab(rows, [92 * mm, 14 * mm, 26 * mm, 28 * mm, 28 * mm, 28 * mm, 28 * mm], fs=9), Spacer(1, 6),
-       bl(f"Regola 30%: il valore aggiunto per ora deve passare da {eur(va[3])} a {eur(va[3] * 1.3)}, circa il costo del personale per ora: obiettivo ambizioso ma raggiungibile."),
-       bl(f"Regola 50%: servono {eur(va[3] * 1.5)} di valore aggiunto per ora e l'incidenza del personale al {pct(next(i for i in ap.ind if 'Incidenza' in i[0])[3] * 0.5)}: difficilmente raggiungibile in un anno."),
+       bl(f"Il valore aggiunto per ora, l'indicatore più importante, deve passare da {eur(va[3])} a {eur(va[4])} (+{ap.MIGL_IND[va[0]]:.0%}): circa il costo del personale per ora."),
+       bl("Vendite +15% e margini +20% sono obiettivi più vicini: spingono a vendere di più e meglio, non solo a ridurre i costi."),
        bl("Gli indicatori possono compensarsi: ogni indicatore oltre l'obiettivo vale fino al 120%, quindi un forte miglioramento dei margini può coprire un indicatore più debole."),
        PageBreak()]
 Pz += [Paragraph("7 · Prossimi passi", S["slide"]), Spacer(1, 4),

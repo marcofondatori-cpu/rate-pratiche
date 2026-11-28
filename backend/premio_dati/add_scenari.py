@@ -70,22 +70,24 @@ ws.freeze_panes = "C10"
 if "Obiettivi da raggiungere" in wb.sheetnames: del wb["Obiettivi da raggiungere"]
 wo = wb.create_sheet("Obiettivi da raggiungere", 3)
 wo["A1"] = "Quali risultati servono per arrivare al 75% e al 100% degli obiettivi · Bellagio due srl"; wo["A1"].font = Font(bold=True, size=14)
-wo["A2"] = ("Base = risultati gen–ott 2026 (da sostituire con il 2025). Monte pieno 5.000 € se gli indicatori migliorano del 30% (regola scelta nei documenti) oppure del 50% (alternativa). Valori necessari se tutti gli indicatori migliorano insieme. Per l'incidenza del costo del personale il valore deve scendere. "
+wo["A2"] = ("Base = risultati gen–ott 2026 (da sostituire con il 2025). Monte pieno 5.000 € quando ogni indicatore raggiunge il proprio miglioramento (colonna H, modificabile). Valori necessari se tutti gli indicatori migliorano insieme. Per l'incidenza del costo del personale il valore deve scendere. "
             "Gli indicatori possono compensarsi (ciascuno vale fino al 120%). Soglie e obiettivi di prova, da sostituire con i dati 2025.")
 wo["A2"].alignment = Alignment(wrap_text=True); wo.merge_cells("A2:K2"); wo.row_dimensions[2].height = 45
-hh = ["Indicatore", "Peso", "Migliore se", "Soglia (0%) = base 2026", "Obiettivo (100%)", "Oggi", "Raggiunto oggi", "Regola 30%: per il 75%", "Regola 30%: per il 100%", "Regola 50%: per il 75%", "Regola 50%: per il 100%"]
+hh = ["Indicatore", "Peso", "Migliore se", "Soglia (0%) = base 2026", "Obiettivo (100%)", "Oggi", "Raggiunto oggi", "Miglioramento per il monte pieno", "Per il 50%", "Per il 75%", "Per il 100%"]
 for i, h in enumerate(hh, 1):
     x = wo.cell(4, i, h); x.fill = NAVY; x.font = WH; x.alignment = Alignment(wrap_text=True, vertical="center")
     wo.column_dimensions[get_column_letter(i)].width = 62 if i == 1 else 14
 for k, (n, w, dz, s_, o_, res, g_) in enumerate(ap.ind, start=5):
     f = "0.00%" if "Incidenza" in n else EUR
     sg = "+" if dz == "più alto" else "-"
-    wo.append([n, w, dz, s_, o_, res, g_] + [f"=D{k}*(1{sg}{m * q})" for m in (0.30, 0.50) for q in (0.75, 1.0)])
+    wo.append([n, w, dz, s_, o_, res, g_, ap.MIGL_IND[n]] + [f"=D{k}*(1{sg}H{k}*{q})" for q in (0.5, 0.75, 1.0)])
+    wo.cell(k, 8).fill = YEL
     wo.cell(k, 2).number_format = "0%"; wo.cell(k, 7).number_format = "0.0%"
-    for c in (4, 5, 6, 8, 9, 10, 11): wo.cell(k, c).number_format = f
+    for c in (4, 5, 6, 9, 10, 11): wo.cell(k, c).number_format = f
+    wo.cell(k, 8).number_format = "0%"
 rq = 5 + len(ap.ind)
 wo.cell(rq, 1, "Quota aziendale / premio totale").font = B; wo.cell(rq, 7, ap.QUOTA).number_format = "0.00%"
-for c, q in ((8, 0.75), (9, 1), (10, 0.75), (11, 1)): wo.cell(rq, c, f"{q:.0%} · {ap.MONTE * q:,.0f} €".replace(",", "."))
+for c, q in ((9, 0.5), (10, 0.75), (11, 1)): wo.cell(rq, c, f"{q:.0%} · {ap.MONTE * q:,.0f} €".replace(",", "."))
 wb.save(XL)
 for (n, w, dz, s_, o_, res, g_) in ap.ind: print("OBJ", n[:45], round(res, 4), round(s_ + .75 * (o_ - s_), 4), round(o_, 4))
 

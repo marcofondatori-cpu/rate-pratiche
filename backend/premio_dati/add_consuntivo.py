@@ -173,7 +173,7 @@ rr = next(x for x in range(rr, rr + 30) if sim.cell(x, 1).value == "Indicatore")
 while sim.cell(rr, 1).value and not str(sim.cell(rr, 1).value).startswith("Quota aziendale"):
     _n, w_, dz, s_, o_, res = (sim.cell(rr, c).value for c in range(1, 7))
     if isinstance(o_, str):
-        _m = par.get("Miglioramento degli indicatori per il monte pieno", 0.30); o_ = s_ * (1 + _m) if dz == "più alto" else s_ * (1 - _m)
+        _m = sim.cell(rr, 9).value or 0; o_ = s_ * (1 + _m) if dz == "più alto" else s_ * (1 - _m)
     q += w_ * max(0, min(1.2, (s_ - res) / (s_ - o_) if dz == "più basso" else (res - s_) / (o_ - s_))); rr += 1
 q = min(1, q); PM = par["Monte premi aziendale"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]; FRC = par["Franchigia di malattia che non riduce il premio"]
 hdr = next(x for x in range(rr, rr + 10) if sim.cell(x, 1).value == "Dipendente")

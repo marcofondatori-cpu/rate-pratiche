@@ -47,7 +47,8 @@ def lettera(d):
                     f"le assenze tutelate dalla legge (maternità, infortunio, permessi L. 104) e la <b>malattia fino a {FR} ore</b>. Non contano la malattia oltre {FR} ore "
                     "e le assenze non retribuite. Chi lavora part-time riceve il premio in proporzione alle ore.", S["p"]),
           Paragraph("La tua stima", S["h2"]),
-          Paragraph(f"Il monte premi di {eur(ap.MONTE)} si raggiunge per intero se i risultati migliorano del {ap.MIGL:.0%} rispetto alla base; con un miglioramento minore il premio è in proporzione. "
+          Paragraph(f"Il monte premi di {eur(ap.MONTE)} si raggiunge per intero se ogni risultato raggiunge il suo obiettivo di miglioramento rispetto alla base "
+                    f"(per esempio valore aggiunto per ora +{ap.MIGL_IND[ap.ind[0][0]]:.0%}, vendite per ora +{ap.MIGL_IND[ap.ind[1][0]]:.0%}); con un miglioramento minore il premio è in proporzione. "
                     "Ecco la tua stima con il monte pieno. <b>È solo indicativa</b>: l'importo definitivo dipenderà dai risultati dell'intero "
                     "periodo, dal confronto con il 2025 e dall'accordo aziendale.", S["p"]),
           box([["", "In denaro (in busta paga)", "In welfare"],

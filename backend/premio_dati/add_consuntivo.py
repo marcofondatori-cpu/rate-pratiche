@@ -173,24 +173,31 @@ rr = next(x for x in range(rr, rr + 30) if sim.cell(x, 1).value == "Indicatore")
 while sim.cell(rr, 1).value and not str(sim.cell(rr, 1).value).startswith("Quota aziendale"):
     _n, w_, dz, s_, o_, res = (sim.cell(rr, c).value for c in range(1, 7))
     q += w_ * max(0, min(1.2, (s_ - res) / (s_ - o_) if dz == "più basso" else (res - s_) / (o_ - s_))); rr += 1
-q = min(1.2, q); PM = par["Premio massimo per dipendente a tempo pieno"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]; FRC = par["Franchigia di malattia che non riduce il premio"]
+q = min(1, q); PM = par["Monte premi aziendale"]; OP_R = par["Ore di un tempo pieno nel periodo"]; OP_L = par["Ore lavorate di un tempo pieno nel periodo"]; FRC = par["Franchigia di malattia che non riduce il premio"]
 hdr = next(x for x in range(rr, rr + 10) if sim.cell(x, 1).value == "Dipendente")
 wa = wb.create_sheet("Assenze per dipendente", 3)
 wa["A1"] = "Ore pagate ma non lavorate per dipendente (gen–ott 2026) e effetto sul premio"; wa["A1"].font = Font(bold=True, size=13)
 wa["A2"] = ("Ore pagate = ore retribuite nei cedolini; ore lavorate = consuntivo TeamSystem. La differenza comprende ferie, permessi, festività, malattia e altre assenze retribuite "
-            f"(il dettaglio per tipo è nei cedolini). Premio calcolato con la quota aziendale della simulazione ({q:.1%}) e premio massimo {PM:,.0f} €.").replace(",", ".")
+            f"(il dettaglio per tipo è nei cedolini). Premio calcolato con la quota aziendale della simulazione ({q:.1%}) e monte premi {PM:,.0f} € ripartito in proporzione alle ore di ciascuna base.").replace(",", ".")
 wa["A2"].alignment = Alignment(wrap_text=True); wa.merge_cells("A2:J2"); wa.row_dimensions[2].height = 45
 hh = ["Dipendente", "Reparto", "Ore pagate", "Ore lavorate", "Ore non lavorate", "% non lavorate", "Cessato", "Premio su ore lavorate", "Premio su ore pagate", "Differenza",
       "Ferie, ROL, festività", "Malattia", "Altre non retribuite", "Premio opzione C"]
 for i, c in enumerate(hh, 1):
     x = wa.cell(4, i, c); x.fill = NAVY; x.font = WH; x.alignment = Alignment(wrap_text=True)
 x = hdr + 1; tl = tr = 0
+_ok = lambda c: not (c == "Sì" and par.get("Premio anche ai cessati nel periodo") != "Sì")  # noqa: E731
+_rows = []; y = hdr + 1
+while sim.cell(y, 1).value and sim.cell(y, 1).value != "Totale":
+    _orr, _ol = sim.cell(y, 13).value or 0, sim.cell(y, 14).value or 0; _t, _m = sim.cell(y, 17).value or 0, sim.cell(y, 18).value or 0
+    if _ok(sim.cell(y, 6).value): _rows.append((_ol, _orr, min(_orr, _ol + _t + min(_m, FRC))))
+    y += 1
+SL, SR, SC = (sum(r[k] for r in _rows) or 1 for k in range(3)); ER = PM * q
 while sim.cell(x, 1).value and sim.cell(x, 1).value != "Totale":
     nome, _cf, rep, _o, _q, cess = (sim.cell(x, c).value for c in range(1, 7)); orr, olav = sim.cell(x, 13).value or 0, sim.cell(x, 14).value or 0
-    ok = not (cess == "Sì" and par.get("Premio anche ai cessati nel periodo") != "Sì")
-    pl = min(5000, PM * q * min(1, olav / OP_L)) if ok else 0; pr_ = min(5000, PM * q * min(1, orr / OP_R)) if ok else 0; tl += pl; tr += pr_
+    ok = _ok(cess)
+    pl = ER * olav / SL if ok else 0; pr_ = ER * orr / SR if ok else 0; tl += pl; tr += pr_
     tut, mal, alt = (sim.cell(x, c).value or 0 for c in (17, 18, 19))
-    pc = min(5000, PM * q * min(1, min(orr, olav + tut + min(mal, FRC)) / OP_R)) if ok else 0; tc_ = globals().get("tc_", 0) + pc; globals()["tc_"] = tc_
+    pc = ER * min(orr, olav + tut + min(mal, FRC)) / SC if ok else 0; tc_ = globals().get("tc_", 0) + pc; globals()["tc_"] = tc_
     wa.append([nome, rep, orr, olav, round(orr - olav, 1), (orr - olav) / orr if orr else None, cess, round(pl, 2), round(pr_, 2), round(pl - pr_, 2), tut, mal, alt, round(pc, 2)])
     wa.cell(wa.max_row, 14).number_format = '#,##0.00 €' 
     wa.cell(wa.max_row, 6).number_format = "0.0%"

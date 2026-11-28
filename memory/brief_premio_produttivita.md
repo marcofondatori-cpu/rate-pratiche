@@ -100,3 +100,8 @@ Bozza dell'accordo → obiettivi e parametri → i responsabili inseriscono risu
 - Interfaccia in italiano, importi in euro con due decimali, date gg/mm/aaaa.
 - Dati di esempio con 2 società e 10 dipendenti per provare il flusso, chiaramente marcati come esempio.
 - Il programma sarà pubblicato su un sottodominio (es. premi.studioatenaconsulting.it); lo Scadenziario ha già la tessera "Premio di produttività" che punterà a quell'indirizzo.
+
+## Bellagio due · aggiornamento monte premi
+- Monte premi aziendale 5.000 € (erogato per intero al 100% degli obiettivi; quota aziendale max 100%), ripartito per ore valide (opzione C) tra gli aventi diritto.
+- 7 indicatori: VA/ora 25%, vendite/ora 10%, vendite PV/ora 10%, vendite lab/ora 10%, margine lab/ora 15%, margine PV/ora 15%, incidenza costo personale 15%.
+- Risultato gen-ott 2026: quota 34,17%, erogato 1.708,30 €.

@@ -88,15 +88,16 @@ A += [tab(rows, [74 * mm, 14 * mm, 26 * mm, 28 * mm, 26 * mm], bold_last=True),
       Paragraph("* da compilare con i dati 2025: soglia e obiettivo devono essere superiori al valore 2025 (per l'incidenza del costo del personale: inferiori).", S["s"]),
       Paragraph("Definizioni: <b>valore aggiunto</b> = vendite e altri ricavi − acquisti di materie e merci − servizi − godimento beni di terzi − oneri diversi di gestione; "
                 "<b>ore lavorate</b> = ore effettivamente lavorate dal costo consuntivo del personale; <b>vendite del negozio</b> = corrispettivi e fatture a clienti terzi; "
+                "<b>margine del laboratorio</b> = fatture emesse + corrispettivi senza glutine − materie prime, diviso per le ore lavorate del laboratorio; "
+                "<b>margine del punto vendita</b> = corrispettivi − merci c/vendite, diviso per le ore lavorate del punto vendita; "
                 "<b>vendite totali per ora del laboratorio</b> = vendite totali divise per le ore lavorate del laboratorio, che produce sia per il negozio sia per le forniture.", S["p"]),
       Paragraph("Art. 4 · Calcolo del premio aziendale", S["h2"]),
       Paragraph("Per ogni indicatore il grado di raggiungimento è 0% fino alla soglia, 100% all'obiettivo, in proporzione lineare tra i due valori e fino a un massimo del 120% "
-                "oltre l'obiettivo. La quota aziendale è la somma dei gradi di raggiungimento moltiplicati per i pesi, con un massimo del 120%. "
-                f"Il premio massimo per un lavoratore a tempo pieno è di {eur(P['Premio massimo per dipendente a tempo pieno'])} lordi; il premio aziendale individuale "
-                "è pari al premio massimo × quota aziendale × quota ore dell'art. 5, nel limite di 5.000 euro annui.", S["p"]),
+                "oltre l'obiettivo. La quota aziendale è la somma dei gradi di raggiungimento moltiplicati per i pesi, con un massimo del 100%. "
+                f"Il monte premi aziendale è di {eur(ap.MONTE)} lordi complessivi, erogato per intero al raggiungimento del 100% degli obiettivi; il monte erogato è pari al "
+                "monte premi × quota aziendale ed è ripartito tra i lavoratori in proporzione alle ore valide dell'art. 5, nel limite individuale di 5.000 euro annui.", S["p"]),
       Paragraph("Art. 5 · Quota individuale e trattamento delle assenze", S["h2"]),
-      Paragraph(f"La quota ore di ciascun lavoratore è il rapporto tra le ore valide e le ore di un lavoratore a tempo pieno nel periodo ({P['Ore di un tempo pieno nel periodo']:,} ore), "
-                "con un massimo del 100%. Sono <b>ore valide</b>: (a) le ore effettivamente lavorate; (b) le ore di ferie, ROL, permessi retribuiti e festività godute; "
+      Paragraph("La quota di ciascun lavoratore è il rapporto tra le sue ore valide e la somma delle ore valide di tutti i lavoratori aventi diritto. Sono <b>ore valide</b>: (a) le ore effettivamente lavorate; (b) le ore di ferie, ROL, permessi retribuiti e festività godute; "
                 "(c) le assenze tutelate per legge (maternità e congedi obbligatori, infortunio sul lavoro, donazione di sangue, permessi L. 104/1992); "
                 f"(d) le ore di malattia fino a un massimo di {FR} ore nel periodo. Non sono ore valide la malattia oltre la franchigia e le assenze non retribuite."
                 .replace("1,720", "1.720"), S["p"]),
@@ -214,16 +215,16 @@ rows = [["Indicatore", "Peso", "Soglia", "Obiettivo", "Risultato", "Raggiunto"]]
 for (n, w, dz, s, o, res, g_) in ap.ind: rows.append([Paragraph(n, S["c"]), f"{w:.0%}", val(s, n), val(o, n), val(res, n), pct(g_)])
 rows.append(["Quota aziendale raggiunta", "", "", "", "", pct(ap.QUOTA)])
 Pz += [Paragraph("4 · Il premio proposto", S["slide"]),
-       Paragraph(f"Premio massimo {eur(P['Premio massimo per dipendente a tempo pieno'])} per un tempo pieno · quota individuale in base alle ore valide "
+       Paragraph(f"Monte premi {eur(ap.MONTE)} · erogato {eur(ap.EROGATO)} con la quota raggiunta · ripartito in base alle ore valide "
                  f"(regola C: contano ferie, ROL, festività e malattia fino a {FR} ore).", S["lead"]),
        tab(rows, [95 * mm, 18 * mm, 30 * mm, 30 * mm, 30 * mm, 30 * mm], bold_last=True, fs=9.5), Spacer(1, 8),
-       kpi([("Premio lordo di un tempo pieno", eur(max(d["lordo"] for d in ap.dip)), "con la quota raggiunta"), ("Totale premi lordi", eur(TOT_L), f"{sum(1 for d in ap.dip if d['lordo'])} dipendenti"),
+       kpi([("Premio lordo più alto", eur(max(d["lordo"] for d in ap.dip)), "chi ha più ore valide"), ("Totale premi lordi", eur(TOT_L), f"{sum(1 for d in ap.dip if d['lordo'])} dipendenti"),
             ("Costo in denaro", eur(TOT_L * (1 + ap.CDIT)), "con contributi ditta"), ("Costo in welfare", eur(TOT_L), f"risparmio {eur(TOT_L * ap.CDIT)}")]), PageBreak()]
 Pz += [Paragraph("5 · Prossimi passi", S["slide"]), Spacer(1, 4),
        bl("Inserire i dati 2025 per fissare soglie e obiettivi reali: l'agevolazione all'1% richiede un incremento rispetto al periodo precedente."),
        bl("Completare la contabilità: costo di ottobre, ratei, contributi sui ratei e TFR (32.380 € da registrare) e le consulenze da verificare."),
        bl("Inserire le rimanenze di magazzino per correggere margine e valore aggiunto."),
-       bl("Decidere con le parti sociali premio massimo, pesi, regola sulle assenze e trattamento di cessati e lavoratori a chiamata; firmare e depositare l'accordo entro 30 giorni."),
+       bl("Decidere con le parti sociali monte premi, pesi, regola sulle assenze e trattamento di cessati e lavoratori a chiamata; firmare e depositare l'accordo entro 30 giorni."),
        bl("Valutare un indicatore di gruppo con Pasticciando srl, visti gli scambi tra le due società."),
        Spacer(1, 10), Paragraph("Numeri di questa presentazione: simulazione con soglie e obiettivi di prova, non vincolante.", S["s"])]
 SimpleDocTemplate(PRE, pagesize=landscape(A4), leftMargin=20 * mm, rightMargin=20 * mm, topMargin=14 * mm, bottomMargin=14 * mm,

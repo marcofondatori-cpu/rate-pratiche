@@ -40,9 +40,9 @@ def lettera(d):
           Paragraph("con questa lettera vogliamo spiegarti il premio di produttività che l'azienda intende riconoscere per il 2026, legato ai risultati che otteniamo "
                     "insieme, e la possibilità di scegliere come riceverlo.", S["p"]),
           Paragraph("Come funziona", S["h2"]),
-          Paragraph("Il premio dipende da cinque risultati aziendali: il <b>valore prodotto per ogni ora lavorata</b> (il più importante), le vendite per ora lavorata, "
-                    "le vendite del negozio e del laboratorio per ora lavorata e il peso del costo del personale sulle vendite. Più miglioriamo questi risultati rispetto "
-                    f"all'anno precedente, più alto è il premio, fino a un massimo di {eur(PMAX)} lordi per chi lavora a tempo pieno.", S["p"]),
+          Paragraph("Il premio dipende da sette risultati aziendali: il <b>valore prodotto per ogni ora lavorata</b> (il più importante), le vendite per ora lavorata, "
+                    "le vendite e il margine del punto vendita e del laboratorio per ora lavorata e il peso del costo del personale sulle vendite. Più miglioriamo questi risultati rispetto "
+                    f"all'anno precedente, più alta è la parte erogata del monte premi aziendale di {eur(ap.MONTE)} lordi, che viene divisa tra tutti in proporzione alle ore valide.", S["p"]),
           Paragraph("La tua quota dipende dalle ore valide nel periodo. Contano come ore valide le ore lavorate, le <b>ferie, i ROL, i permessi retribuiti e le festività</b>, "
                     f"le assenze tutelate dalla legge (maternità, infortunio, permessi L. 104) e la <b>malattia fino a {FR} ore</b>. Non contano la malattia oltre {FR} ore "
                     "e le assenze non retribuite. Chi lavora part-time riceve il premio in proporzione alle ore.", S["p"]),
@@ -54,7 +54,7 @@ def lettera(d):
                [f"Contributi a tuo carico ({pct(ap.CDIP)})", "− " + eur(cdip), "nessuno"],
                [f"Imposta sostitutiva ({pct(ap.IMP)})", "− " + eur(imp), "nessuna"],
                ["Valore che ricevi", eur(net), eur(L)]], [70 * mm, 50 * mm, 50 * mm]),
-          Paragraph("Ore valide nel periodo: " + f"{d['ore']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".") + f" · quota ore {pct(d['quota_ore'])} · risultati aziendali raggiunti {pct(ap.QUOTA)}.", S["s"]),
+          Paragraph("Ore valide nel periodo: " + f"{d['ore']:,.1f}".replace(",", "X").replace(".", ",").replace("X", ".") + f" · quota del monte premi {pct(d['quota_ore'])} · risultati aziendali raggiunti {pct(ap.QUOTA)}.", S["s"]),
           Paragraph("Denaro o welfare: cosa cambia", S["h2"]),
           Paragraph("<b>In denaro</b> il premio arriva in busta paga: si pagano i contributi e un'imposta ridotta all'1% (al posto delle normali aliquote IRPEF, "
                     "fino a 5.000 € e con reddito dell'anno precedente fino a 80.000 €). <b>In welfare</b> lo ricevi per intero, senza imposte né contributi, sotto forma di "

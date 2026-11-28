@@ -138,7 +138,7 @@ note(wp, "A2", "PRIMA SIMULAZIONE, NON È UN CALCOLO DEFINITIVO. Le celle gialle
      "da sostituire con i dati 2025 e con quanto fissato nell'accordo aziendale. Per la tassazione agevolata serve un incremento misurabile rispetto al periodo precedente. "
      "Periodo misurato: gennaio–ottobre 2026.", 60, "L")
 P = {}
-params = [("Premio massimo per dipendente a tempo pieno", 1000, EUR), ("Ore di un tempo pieno nel periodo (172 × 10 mesi)", 1720, "#,##0"),
+params = [("Monte premi aziendale (erogato per intero con il 100% degli obiettivi)", 5000, EUR), ("Ore di un tempo pieno nel periodo (172 × 10 mesi)", 1720, "#,##0"),
           ("Imposta sostitutiva sul premio (2026)", 0.01, PCT), ("Limite annuo premio agevolato", 5000, EUR),
           ("Contributi a carico dipendente sul premio in denaro", 0.0949, PCT), ("Contributi a carico ditta sul premio in denaro", 0.278, PCT),
           ("Premio anche ai cessati nel periodo (Sì/No)", "No", None),
@@ -156,7 +156,7 @@ for a in json.load(open(os.path.join(D, "assenze_bellagio_due_2026.json"))):
     x = ASS[a["cf"]]; tut = a.get("ferie", 0) + a.get("rol", 0) + a.get("festivita", 0)
     altre = max(0, a.get("assenze", 0) - tut)
     x["tutelate"] += tut; x["malattia" if a.get("malattia_flag") else "altre"] += altre
-pr_max, ore_piene, imp_sost, c_dip, c_dit, cess = (P["Premio massimo per dipendente a tempo pieno"], P["Ore di un tempo pieno nel periodo"],
+pr_max, ore_piene, imp_sost, c_dip, c_dit, cess = (P["Monte premi aziendale"], P["Ore di un tempo pieno nel periodo"],
                                                    P["Imposta sostitutiva sul premio"], P["Contributi a carico dipendente sul premio in denaro"],
                                                    P["Contributi a carico ditta sul premio in denaro"], P["Premio anche ai cessati nel periodo"])
 note(wp, "A15", "Fonte normativa da verificare con il consulente del lavoro: Legge di Bilancio 2026 (L. 199/2025) — imposta sostitutiva 1% per il 2026–2027, limite 5.000 €, "
@@ -177,10 +177,14 @@ sintesi["va_ora"] = VA / H_LAV
 # soglie/obiettivi di prova per i reparti: soglia = risultato −5%, obiettivo = +8% (da sostituire con i dati 2025)
 PV_S, PV_O = round(sintesi["vph_neg"] * 0.95), round(sintesi["vph_neg"] * 1.08)
 LB_S, LB_O = round(sintesi["vph_lab"] * 0.95), round(sintesi["vph_lab"] * 1.08)
-ind = [("Valore aggiunto per ora lavorata", 0.30, "più alto", 12.0, 17.5, sintesi["va_ora"], EUR),
-       ("Vendite per ora lavorata (totale)", 0.20, "più alto", 33.0, 37.0, sintesi["vph"], EUR),
-       ("Vendite del punto vendita per ora lavorata del punto vendita", 0.20, "più alto", PV_S, PV_O, sintesi["vph_neg"], EUR),
-       ("Vendite del laboratorio (fatture + senza glutine) per ora lavorata del laboratorio", 0.15, "più alto", LB_S, LB_O, sintesi["vph_lab"], EUR),
+ML_S, ML_O = round(sintesi["mlab_ora"] * 0.95, 1), round(sintesi["mlab_ora"] * 1.08, 1)
+MP_S, MP_O = round(sintesi["mpv_ora"] * 0.95, 1), round(sintesi["mpv_ora"] * 1.08, 1)
+ind = [("Valore aggiunto per ora lavorata", 0.25, "più alto", 12.0, 17.5, sintesi["va_ora"], EUR),
+       ("Vendite per ora lavorata (totale)", 0.10, "più alto", 33.0, 37.0, sintesi["vph"], EUR),
+       ("Vendite del punto vendita per ora lavorata del punto vendita", 0.10, "più alto", PV_S, PV_O, sintesi["vph_neg"], EUR),
+       ("Vendite del laboratorio (fatture + senza glutine) per ora lavorata del laboratorio", 0.10, "più alto", LB_S, LB_O, sintesi["vph_lab"], EUR),
+       ("Margine del laboratorio (vendite − materie prime) per ora lavorata del laboratorio", 0.15, "più alto", ML_S, ML_O, sintesi["mlab_ora"], EUR),
+       ("Margine del punto vendita (corrispettivi − merci c/vendite) per ora lavorata del PV", 0.15, "più alto", MP_S, MP_O, sintesi["mpv_ora"], EUR),
        ("Incidenza del costo del personale a consuntivo sulle vendite", 0.15, "più basso", 0.53, 0.47, sintesi["inc"], PCT)]
 for j, (n, w, dirz, s, o, res, f) in enumerate(ind):
     r = ri + 2 + j
@@ -191,35 +195,37 @@ for j, (n, w, dirz, s, o, res, f) in enumerate(ind):
     wp.cell(r, 7, f"=MAX(0,MIN(1.2,IF(C{r}=\"più basso\",(D{r}-F{r})/(D{r}-E{r}),(F{r}-D{r})/(E{r}-D{r}))))").number_format = PCT
     wp.cell(r, 8, f"=B{r}*G{r}").number_format = PCT
 rq = ri + 2 + len(ind)
-wp.cell(rq, 1, "Quota aziendale raggiunta (somma pesata, massimo 120%)").font = B
+wp.cell(rq, 1, "Quota aziendale raggiunta (somma pesata, massimo 100%)").font = B
 wp.cell(rq, 2, f"=SUM(B{ri+2}:B{rq-1})").number_format = "0%"
-wp.cell(rq, 8, f"=MIN(1.2,SUM(H{ri+2}:H{rq-1}))").number_format = PCT; wp.cell(rq, 8).font = B
+wp.cell(rq, 8, f"=MIN(1,SUM(H{ri+2}:H{rq-1}))").number_format = PCT; wp.cell(rq, 8).font = B
 quota = f"$H${rq}"
-note(wp, f"A{rq+1}", "Indicatori calcolati sulle ore effettivamente lavorate e sul costo del personale a consuntivo (con ratei). Valore aggiunto per ora: obiettivo 17,50 €, circa il costo del personale per ora lavorata (17,40 €), cioè il punto in cui il lavoro ripaga il proprio costo. Raggiungimento: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120%. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
+note(wp, f"A{rq+1}", "Indicatori calcolati sulle ore effettivamente lavorate e sul costo del personale a consuntivo (con ratei). Valore aggiunto per ora: obiettivo 17,50 €, circa il costo del personale per ora lavorata (17,40 €), cioè il punto in cui il lavoro ripaga il proprio costo. Margini per ora: laboratorio = (fatture + senza glutine − materie prime) / ore del laboratorio; PV = (corrispettivi − merci c/vendite) / ore del PV. Raggiungimento del singolo indicatore: sotto la soglia 0%, all'obiettivo 100%, in mezzo in proporzione, oltre fino al 120% (compensa gli altri indicatori). La quota aziendale ha un massimo del 100%: il monte premi erogato non supera mai 5.000 €. Il laboratorio è misurato su tutte le vendite (produce sia per il negozio sia per le forniture), così non viene penalizzato dalla fine delle forniture a Pasticciando.", 30, "L")
 
 # premi per dipendente
 rd = rq + 3
-wp.cell(rd - 1, 1, "Premio per dipendente (in proporzione alle ore retribuite nel periodo)").font = B
-cols = ["Dipendente", "Codice fiscale", "Reparto", "Ore per il premio", "Quota ore", "Cessato nel periodo", "Premio lordo", "Netto in denaro (stima)",
+wp.cell(rd - 1, 1, "Premio per dipendente: monte premi × quota aziendale, ripartito in proporzione alle ore valide").font = B
+cols = ["Dipendente", "Codice fiscale", "Reparto", "Ore per il premio", "Quota del monte", "Cessato nel periodo", "Premio lordo", "Netto in denaro (stima)",
         "Netto in welfare", "Costo ditta in denaro", "Costo ditta in welfare", "Risparmio ditta con welfare", "Ore retribuite", "Ore lavorate", "Ore pagate non lavorate", "% non lavorate", "Ferie, ROL e festività", "Malattia", "Altre assenze (non retribuite)", "Ore opzione C"]
 head(wp, rd, cols, 15)
 per_cf = defaultdict(lambda: {"ore": 0.0})
 dip = {r[4].value: r for r in wb["Dipendenti"].iter_rows(min_row=2)}
 for r in righe:
     p = per_cf[r["Codice fiscale"]]; p["ore"] += r["ore"]; p["nome"] = r["Dipendente"]; p["rep"] = r["rep"]
+last = rd + len(per_cf)
+den = f"IF({cess}=\"Sì\",SUM($D${rd+1}:$D${last}),SUMIF($F${rd+1}:$F${last},\"No\",$D${rd+1}:$D${last}))"
 for i, (cf, p) in enumerate(sorted(per_cf.items(), key=lambda x: x[1]["nome"]), start=rd + 1):
     dc = dip.get(cf); cess_d = dc[9].value if dc else None
     cessato = "Sì" if cess_d and cess_d.month <= 10 and cess_d.year == 2026 else "No"
     ol = round(ORE_LAV.get(cf, 0), 1)
-    wp.append([p["nome"], cf, p["rep"], f"=IF({base}=\"Retribuite\",M{i},IF({base}=\"C\",T{i},N{i}))", f"=MIN(1,D{i}/IF({base}=\"Lavorate\",{ore_piene_lav},{ore_piene}))", cessato,
-               f"=IF(AND(F{i}=\"Sì\",{cess}<>\"Sì\"),0,MIN({P['Limite annuo premio agevolato']},{pr_max}*{quota}*E{i}))",
+    wp.append([p["nome"], cf, p["rep"], f"=IF({base}=\"Retribuite\",M{i},IF({base}=\"C\",T{i},N{i}))", f"=IF(AND(F{i}=\"Sì\",{cess}<>\"Sì\"),0,D{i}/{den})", cessato,
+               f"=MIN({P['Limite annuo premio agevolato']},{pr_max}*{quota}*E{i})",
                f"=G{i}*(1-{c_dip})*(1-{imp_sost})", f"=G{i}", f"=G{i}*(1+{c_dit})", f"=G{i}", f"=J{i}-K{i}", round(p["ore"], 1), ol, round(p["ore"] - ol, 1), f"=IF(M{i}=0,\"\",O{i}/M{i})",
                round(ASS[cf]["tutelate"], 1), round(ASS[cf]["malattia"], 1), round(ASS[cf]["altre"], 1), f"=MIN(M{i},N{i}+Q{i}+MIN(R{i},{fr}))"])
     wp.cell(i, 16).number_format = PCT
     wp.cell(i, 5).number_format = PCT; wp.cell(i, 4).number_format = "#,##0.0"
     for c in range(7, 13): wp.cell(i, c).number_format = EUR
 last = rd + len(per_cf)
-wp.append(["Totale", "", "", f"=SUM(D{rd+1}:D{last})", "", "", f"=SUM(G{rd+1}:G{last})", f"=SUM(H{rd+1}:H{last})", f"=SUM(I{rd+1}:I{last})",
+wp.append(["Totale", "", "", f"=SUM(D{rd+1}:D{last})", f"=SUM(E{rd+1}:E{last})", "", f"=SUM(G{rd+1}:G{last})", f"=SUM(H{rd+1}:H{last})", f"=SUM(I{rd+1}:I{last})",
            f"=SUM(J{rd+1}:J{last})", f"=SUM(K{rd+1}:K{last})", f"=SUM(L{rd+1}:L{last})", f"=SUM(M{rd+1}:M{last})", f"=SUM(N{rd+1}:N{last})", f"=SUM(O{rd+1}:O{last})", f"=O{last+1}/M{last+1}", f"=SUM(Q{rd+1}:Q{last})", f"=SUM(R{rd+1}:R{last})", f"=SUM(S{rd+1}:S{last})", f"=SUM(T{rd+1}:T{last})"])
 wp.cell(last + 1, 16).number_format = PCT
 for c in range(1, 13): wp.cell(last + 1, c).font = B
@@ -233,10 +239,10 @@ wb.save(XL)
 def ragg(s, o, res, dirz):
     x = (s - res) / (s - o) if dirz == "più basso" else (res - s) / (o - s)
     return max(0, min(1.2, x))
-q = min(1.2, sum(w * ragg(s, o, res, dz) for (_, w, dz, s, o, res, _) in ind))
+q = min(1, sum(w * ragg(s, o, res, dz) for (_, w, dz, s, o, res, _) in ind))
 q_prima = min(1.2, sum(w * ragg(s, o, res, dz) for (_, w, dz, s, o, res, _) in IND_PRIMA))
 print("quota prima", round(q_prima, 4), "quota con valore aggiunto", round(q, 4), "va_ora", round(sintesi["va_ora"], 2))
-tot_l = sum(0 if (dip.get(cf) and dip[cf][9].value and dip[cf][9].value.month <= 10) else min(5000, 1000 * q * min(1, ORE_LAV.get(cf, 0) / ORE_PIENE_LAV)) for cf, p in per_cf.items())
+tot_l = 5000 * q
 print("ore piene lavorate", ORE_PIENE_LAV, "H_LAV", H_LAV, "costo cons", round(COSTO_CONS, 2))
 print(json.dumps({k: round(v, 4) for k, v in sintesi.items()}), "quota", round(q, 4), "monte premi", round(tot_l, 2),
       "costo denaro", round(tot_l * 1.278, 2), "netto denaro", round(tot_l * (1 - .0949) * .99, 2))

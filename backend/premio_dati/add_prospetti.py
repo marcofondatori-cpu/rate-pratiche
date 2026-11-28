@@ -21,7 +21,7 @@ while ws.cell(r, 4).value is not None:
     par[ws.cell(r, 1).value.split(" (")[0]] = ws.cell(r, 4).value; r += 1
 BASE = par.get("Base del premio individuale", "Retribuite"); ORE_PL = par.get("Ore lavorate di un tempo pieno nel periodo", 0)
 FR = par.get("Franchigia di malattia che non riduce il premio", 0)
-PMAX, ORE_P, IMP, LIM, CDIP, CDIT, CESS = (par["Premio massimo per dipendente a tempo pieno"], par["Ore di un tempo pieno nel periodo"],
+MONTE, ORE_P, IMP, LIM, CDIP, CDIT, CESS = (par["Monte premi aziendale"], par["Ore di un tempo pieno nel periodo"],
                                            par["Imposta sostitutiva sul premio"], par["Limite annuo premio agevolato"],
                                            par["Contributi a carico dipendente sul premio in denaro"], par["Contributi a carico ditta sul premio in denaro"],
                                            par["Premio anche ai cessati nel periodo"])
@@ -31,7 +31,7 @@ while ws.cell(r, 1).value and not str(ws.cell(r, 1).value).startswith("Quota azi
     n, w, dz, s, o, res = (ws.cell(r, c).value for c in range(1, 7))
     x = (s - res) / (s - o) if dz == "più basso" else (res - s) / (o - s)
     ind.append((n, w, dz, s, o, res, max(0, min(1.2, x)))); r += 1
-QUOTA = min(1.2, sum(i[1] * i[6] for i in ind))
+QUOTA = min(1, sum(i[1] * i[6] for i in ind))
 hdr = next(rr for rr in range(r, r + 10) if ws.cell(rr, 1).value == "Dipendente")
 dip = []
 rr = hdr + 1
@@ -41,12 +41,17 @@ while ws.cell(rr, 1).value and ws.cell(rr, 1).value != "Totale":
     tut, mal, alt = (ws.cell(rr, c).value or 0 for c in (17, 18, 19))
     ore_c = min(o_retr, o_lav + tut + min(mal, FR))
     ore = o_retr if BASE == "Retribuite" else (ore_c if BASE == "C" else o_lav)
-    quota_ore = min(1, ore / (ORE_PL if BASE == "Lavorate" else ORE_P))
-    lordo = 0 if (cess == "Sì" and CESS != "Sì") else min(LIM, PMAX * QUOTA * quota_ore)
-    dip.append(dict(nome=nome, cf=cf, rep=rep, ore=ore, o_retr=o_retr, o_lav=o_lav, tut=tut, mal=mal, alt=alt, quota_ore=quota_ore, cess=cess, lordo=lordo)); rr += 1
+    dip.append(dict(nome=nome, cf=cf, rep=rep, ore=ore, o_retr=o_retr, o_lav=o_lav, tut=tut, mal=mal, alt=alt, cess=cess,
+                    ok=not (cess == "Sì" and CESS != "Sì"))); rr += 1
+ORE_TOT = sum(d["ore"] for d in dip if d["ok"])  # ore valide di tutti gli aventi diritto
+EROGATO = MONTE * QUOTA
+for d in dip:
+    d["quota_ore"] = d["ore"] / ORE_TOT if d["ok"] else 0
+    d["lordo"] = min(LIM, EROGATO * d["quota_ore"])
+PMAX = max(d["lordo"] for d in dip) / QUOTA if QUOTA else 0  # premio di chi ha più ore valide con il 100% degli obiettivi
 
 eur = lambda v: f"{v:,.2f} €".replace(",", "X").replace(".", ",").replace("X", ".")  # noqa: E731
-pct = lambda v: f"{v * 100:.1f}%".replace(".", ",")  # noqa: E731
+pct = lambda v: f"{v * 100:.2f}%".replace(".", ",")  # noqa: E731
 val = lambda v, n: pct(v) if "Incidenza" in n else eur(v)  # noqa: E731
 st = dict(t=ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=15, leading=19, textColor=NAVY),
           s=ParagraphStyle("s", fontName="Helvetica", fontSize=9, leading=12, textColor=colors.HexColor("#475569")),
@@ -71,7 +76,7 @@ def pagina(d):
     el.append(tab([["Dipendente", d["nome"]], ["Codice fiscale", d["cf"]], ["Reparto", d["rep"]], ["Ore retribuite / ore effettivamente lavorate", f"{d['o_retr']:,.1f} / {d['o_lav']:,.1f}".replace(".", ",")],
                    ["Assenze: ferie/ROL/festività · malattia · non retribuite", f"{d['tut']:,.1f} · {d['mal']:,.1f} · {d['alt']:,.1f}".replace(".", ",")],
                    ["Ore valide per il premio" + (f" (lavorate + ferie/ROL/festività + malattia fino a {FR} ore)" if BASE == "C" else ""), f"{d['ore']:,.1f}".replace(".", ",")],
-                   ["Quota ore (su %s ore di un tempo pieno)" % f"{(ORE_PL if BASE == 'Lavorate' else ORE_P):,}".replace(",", "."), pct(d["quota_ore"])]],
+                   ["Quota del monte premi (ore valide / %s ore valide di tutti)" % f"{ORE_TOT:,.1f}".replace(",", "X").replace(".", ",").replace("X", "."), pct(d["quota_ore"])]],
                   [70 * mm, 105 * mm], head=False, zebra=False))
     el += [Paragraph("Risultati aziendali", st["h"])]
     rows = [["Indicatore", "Peso", "Soglia", "Obiettivo", "Risultato", "Raggiunto"]]
@@ -80,7 +85,7 @@ def pagina(d):
     rows.append(["Quota aziendale raggiunta", "", "", "", "", pct(QUOTA)])
     el.append(tab(rows, [70 * mm, 14 * mm, 22 * mm, 22 * mm, 22 * mm, 22 * mm], bold_last=True))
     el += [Paragraph("Calcolo del premio", st["h"]),
-           Paragraph(f"Premio massimo per un tempo pieno {eur(PMAX)} × quota aziendale {pct(QUOTA)} × quota ore {pct(d['quota_ore'])} = <b>premio lordo {eur(L)}</b>", st["p"])]
+           Paragraph(f"Monte premi {eur(MONTE)} × quota aziendale {pct(QUOTA)} = monte erogato {eur(EROGATO)} × quota del monte {pct(d['quota_ore'])} = <b>premio lordo {eur(L)}</b>", st["p"])]
     if d["cess"] == "Sì" and CESS != "Sì":
         el.append(Paragraph("Rapporto di lavoro cessato nel periodo: con le regole della simulazione il premio non spetta (da decidere nell'accordo aziendale).", st["p"]))
     el += [Paragraph("In denaro o in welfare", st["h"])]

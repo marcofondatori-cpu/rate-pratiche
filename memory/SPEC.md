@@ -73,6 +73,16 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - POST /api/pratiche/{id}/pagamenti {pagamenti:[{scadenza_id, data_pagamento, note_pagamento}]} → {aggiornate, stato_pratica}; 404 pratica, 422 rata di altra pratica.
 - Dopo ogni pagamento la decadenza viene rivalutata: una pratica Decaduta in automatico torna Attiva (o Completata) se non supera più il limite.
 
+## Clienti senza doppioni (fix segnalato dall'utente)
+- POST /api/clienti: 409 se esiste già un cliente con lo stesso CF/P.IVA (confronto senza spazi, maiuscole). CF salvato normalizzato.
+- POST /api/clienti/trova-o-crea: restituisce il cliente esistente con quel CF oppure lo crea. Usato dal wizard/importazione (anche coda multipla) → più atti dello stesso contribuente = un solo cliente.
+- 28/11/2026: i 3 doppioni BELLAGIO SRL (CF 01606730479) uniti nel cliente più vecchio (e7f163db…): 6 pratiche e documenti spostati.
+
+## Riepilogo cliente e PDF
+- Scheda cliente: 4 riquadri (totale piani, già versato + barra, resta da pagare + prossima rata, rate scadute non pagate).
+- GET /api/clienti/{id}/piano.pdf[?pratica_id=][&solo_da_pagare=true] (reportlab, routers/stampa.py): intestazione logo o nome studio, per pratica totali + tabella rate (pagate in verde con data, scadute in rosso). Pulsanti: "PDF di tutte le pratiche", "PDF solo rate da pagare" (scheda cliente), "Scarica piano PDF" (card pratica).
+- Logo: collection `impostazioni` key "logo"; GET /api/studio/logo-info, GET /api/studio/logo (staff), POST/DELETE /api/studio/logo (admin, PNG/JPG ≤2 MB, 415/413). UI: pagina Collaboratori → "Logo per i PDF".
+
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
 - Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.

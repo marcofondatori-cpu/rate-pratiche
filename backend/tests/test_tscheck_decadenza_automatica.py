@@ -1,11 +1,12 @@
 """Criterion: a Cartella Esattoriale with 10 overdue unpaid monthly installments auto-decays
 (soglia 8); manual reactivation to Attiva must not re-decay; per-pratica soglia override works."""
+import uuid
 
 
 def _create_pratica_10_rate_scadute(admin_client, suffix):
     cliente = admin_client.post("/clienti", json={
         "ragione_sociale": f"tscheck-decadenza-cliente-{suffix}",
-        "codice_fiscale_piva": f"TSCHECKDEC{suffix}",
+        "codice_fiscale_piva": f"TSCHECKDEC{suffix}{uuid.uuid4().hex[:6].upper()}",
     })
     assert cliente.status_code == 201, cliente.text
     cliente_id = cliente.json()["id"]

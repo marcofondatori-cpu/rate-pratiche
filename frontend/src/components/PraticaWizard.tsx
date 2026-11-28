@@ -184,7 +184,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
   const save = useMutation({
     mutationFn: async () => {
       let cid = clienteId;
-      if (mode === "nuovo") cid = (await apiPost<Cliente>("/clienti", normalizeCliente(nuovo))).id;
+      if (mode === "nuovo") cid = (await apiPost<Cliente>("/clienti/trova-o-crea", normalizeCliente(nuovo))).id; // stesso CF = stesso cliente
       const body: PraticaIn = {
         ...piano,
         cliente_id: cid,

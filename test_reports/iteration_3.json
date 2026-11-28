@@ -1,0 +1,99 @@
+{
+  "iteration": 3,
+  "mode": "retest",
+  "summary": "New briefing (clienti/pratiche dedup, riepilogo cliente, PDF piano, studio logo, pagamenti regression) - different scope from iteration_1/2 (which covered avviso bonario interest/AdE-plan math). Added 5 new backend test files (11 new tests) and 5 new browser checks covering every criterion in this briefing's acceptance_matrix. Also patched 4 PRE-EXISTING backend test files (test_tscheck_decadenza_automatica.py, test_tscheck_avviso_bonario_interessi.py, test_tscheck_confronta_piano_agenzia.py, test_tscheck_rottamazione_rata_minima.py) that used hardcoded non-unique CFs for their TEST clienti - they started failing with 409 Conflict on rerun now that CF de-duplication (this iteration's fixed bug) is enforced on POST /clienti; suffixed their CFs with a uuid so they stay rerun-safe. Full backend suite: 29/29 passed, confirmed stable across two consecutive runs. All 6 acceptance_matrix criteria verified end-to-end (API + UI where applicable); the real BELLAGIO SRL customer data was only read (GET + PDF download), never mutated; the studio logo test cleans up after itself (presente=false confirmed via API after both the backend test and the browser check).",
+  "passed": 11,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Customer bug: POST /clienti rejects duplicate CF (incl. spaces/lowercase); POST /clienti/trova-o-crea is idempotent per CF",
+      "name": "test_tscheck_clienti_dedup_cf.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /clienti {cf X} -> 201; POST /clienti {cf X again} -> 409; POST /clienti {cf ' x '.lower()} -> 409. POST /clienti/trova-o-crea {cf Y} -> 200 id=A; POST /clienti/trova-o-crea {cf '  y.lower()  '} -> 200 same id=A; POST /clienti/trova-o-crea {new cf Z} -> 200 different id; GET /clienti?q=X -> exactly 1 row"
+    },
+    {
+      "criterion": "Customer bug (UI end-to-end): wizard 'Crea nuovo cliente' x2 with same CF saves to ONE cliente with 2 pratiche",
+      "name": "clienti-dedup-wizard-crea-nuovo",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Two full wizard runs (mode-cliente-nuovo, same TEST_ CF, different ragione_sociale/numero_atto) both saved and redirected to the SAME cliente detail URL; final scheda shows exactly 2 pratica-card-* entries for that cliente"
+    },
+    {
+      "criterion": "Existing duplicates merged (READ ONLY)",
+      "name": "test_tscheck_clienti_duplicati_merged.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /clienti?q=BELLAGIO -> exactly 1 row, id e7f163db-fc6c-43b8-b5ed-ea0d64a0933f; GET /clienti/{id} -> 6 pratiche, tipo_atto all 'Avviso Bonario', numero_atto set == {14411762413,17486472511,10333822517,11275682315,04588762510,07774562511}"
+    },
+    {
+      "criterion": "Riepilogo cliente consistent with storico scadenze (BELLAGIO SRL, READ ONLY)",
+      "name": "riepilogo-cliente-e-pdf-bellagio",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran twice (once localhost, once against the public preview URL https://rate-pratiche--8gho0jxk.preview.emergentagent.com, both 'passed'): riepilogo-totale/versato/residuo satisfy residuo = totale - versato (within rounding); riepilogo-prossima and riepilogo-scadute visible; exactly 6 pratica-card-* present; btn-pdf-cliente, btn-pdf-da-pagare and btn-pdf-pratica-{id} each triggered a real browser download with no errors - no data mutated"
+    },
+    {
+      "criterion": "PDF piano (all pratiche / single pratica / solo_da_pagare / 404 unknown cliente)",
+      "name": "test_tscheck_piano_pdf.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /clienti/{BELLAGIO}/piano.pdf -> 200 application/pdf; ?pratica_id=<first> -> 200 application/pdf; ?solo_da_pagare=true -> 200 application/pdf; GET /clienti/does-not-exist/piano.pdf -> 404 - read-only, no seeded row touched"
+    },
+    {
+      "criterion": "Logo per i PDF (admin): upload PNG -> presente true; non-image -> 415; collaboratore -> 403; DELETE restores text header; no logo left at the end",
+      "name": "test_tscheck_logo_studio.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /studio/logo (txt file) -> 415; POST /studio/logo (collab token) -> 403; POST /studio/logo (admin, PNG) -> 200 presente:true; GET /studio/logo-info -> presente:true; GET /studio/logo -> 200 image/png; DELETE /studio/logo (collab) -> 403; DELETE /studio/logo (admin) -> 200 presente:false; GET /studio/logo-info confirmed presente:false after the test (fixture teardown also re-deletes defensively)"
+    },
+    {
+      "criterion": "Logo per i PDF (Collaboratori page UI): upload/remove flow, no logo left at the end",
+      "name": "logo-studio-upload-remove",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/utenti shows logo-studio section; uploaded avviso_test.png via logo-file-input -> logo-stato shows 'Logo attuale'; GET /api/studio/logo-info confirms presente:true; clicked btn-rimuovi-logo -> logo-stato back to 'Nessun logo caricato'; GET /api/studio/logo-info confirms presente:false at the end (no logo left uploaded)"
+    },
+    {
+      "criterion": "Registra rate pagate (regression) - API",
+      "name": "test_tscheck_pagamenti_regression.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Created TEST_ cliente+pratica (4 rate monthly, future dates); POST /pratiche/{id}/pagamenti with 2 scadenza_id -> 200 {aggiornate:2, stato_pratica:'Attiva'}; GET /clienti/{id} shows 2 scadenze stato='Pagata'; POST with a foreign scadenza_id -> 422"
+    },
+    {
+      "criterion": "Registra rate pagate (regression) - UI",
+      "name": "registra-pagamenti-pratica-test",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Created TEST_ cliente+pratica (3 rate) via authenticated API fixture; opened pagamenti-dialog on btn-registra-pagamenti-{id}, selected all 3 via pagamenti-fino-3 (pagamenti-riepilogo showed '3 rate'), confirmed; dialog closed, pratica-card now shows 'Completata' and btn-registra-pagamenti-{id} disappears (no more unpaid rate)"
+    },
+    {
+      "criterion": "Regression spot-check: pre-existing backend suite still green after patching stale fixed-CF fixtures",
+      "name": "full backend pytest suite",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest -q -> 29 passed (run twice consecutively, 16.24s and 14.99s, no flakiness); 4 pre-existing files updated to use uuid-suffixed CFs so they remain rerun-safe under the now-enforced CF de-duplication"
+    },
+    {
+      "criterion": "Regression spot-check: admin menu hidden from collaboratore / branding (pre-existing, not touched this iteration)",
+      "name": "menu-admin-nascosto-collaboratore",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran by name (persisted script unchanged) - admin-only nav items still absent for collab+clerk_test@studio.it"
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "4 pre-existing backend test files (test_tscheck_decadenza_automatica.py, test_tscheck_avviso_bonario_interessi.py, test_tscheck_confronta_piano_agenzia.py, test_tscheck_rottamazione_rata_minima.py) used fixed non-unique codice_fiscale_piva values for their TEST clienti. They started failing with 409 on rerun because the dedup fix in this briefing now enforces CF uniqueness on POST /clienti. Patched them to suffix the CF with a uuid; no application code change needed, no main-agent action required."
+  ],
+  "retest_needed": false,
+  "notes": [
+    "customer_case read-only verification: BELLAGIO SRL (e7f163db-fc6c-43b8-b5ed-ea0d64a0933f) confirmed as a single merged cliente with its 6 real Avviso Bonario pratiche; only GET requests and PDF downloads were issued against it, no payments/edits/deletes.",
+    "Dedup customer_case regression tested fresh via the wizard UI with TEST_ prefixed name/CF and TEST_ numero_atto; both pratiche landed under the same cliente id, proving the fix holds end-to-end.",
+    "Studio logo left unset (presente:false) at the end of both the backend test and the browser check, per instructions.",
+    "Clerk sign-in tickets are single-use; make_test_users.py was re-run before every browser check in this session.",
+    "iteration_1 and iteration_2 covered a different acceptance_matrix (avviso bonario AdE plan math) and are not re-verified here since this briefing's matrix is unrelated; their artifacts remain in the repo untouched except where CF uniqueness forced the fixture fix noted above.",
+    "0 bugs found this iteration."
+  ]
+}

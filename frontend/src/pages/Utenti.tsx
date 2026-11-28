@@ -3,6 +3,7 @@ import { toast } from "sonner";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import FieldSelect from "@/components/FieldSelect";
 import PageHeader from "@/components/PageHeader";
+import LogoStudio from "@/components/LogoStudio";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
 import { queryClient } from "@/lib/queryClient";
 import type { Utente, UtentiOut } from "@/lib/types";
@@ -74,6 +75,7 @@ export default function Utenti() {
           </TableBody>
         </Table>
       </div>
+      <LogoStudio />
     </div>
   );
 }

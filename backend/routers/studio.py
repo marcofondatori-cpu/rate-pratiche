@@ -139,9 +139,30 @@ async def list_referenti():
     return sorted(v for v in vals if v)
 
 
+def _cf(v: str) -> str:
+    return re.sub(r"\s+", "", v or "").upper()
+
+
+async def _cliente_per_cf(cf: str) -> Optional[dict]:
+    return await db.clienti.find_one({"codice_fiscale_piva": {"$regex": f"^\\s*{re.escape(_cf(cf))}\\s*$", "$options": "i"}}, P)
+
+
 @router.post("/clienti", response_model=Cliente, status_code=201)
 async def create_cliente(body: ClienteIn):
-    cliente = Cliente(**body.model_dump())
+    if await _cliente_per_cf(body.codice_fiscale_piva):
+        raise HTTPException(status_code=409, detail="Esiste già un cliente con questo codice fiscale / partita IVA")
+    cliente = Cliente(**{**body.model_dump(), "codice_fiscale_piva": _cf(body.codice_fiscale_piva)})
+    await db.clienti.insert_one(cliente.model_dump())
+    return cliente
+
+
+@router.post("/clienti/trova-o-crea", response_model=Cliente)
+async def trova_o_crea_cliente(body: ClienteIn):
+    """Usato da importazione/wizard: se il codice fiscale è già in archivio restituisce quel cliente (niente doppioni)."""
+    esistente = await _cliente_per_cf(body.codice_fiscale_piva)
+    if esistente:
+        return Cliente(**esistente)
+    cliente = Cliente(**{**body.model_dump(), "codice_fiscale_piva": _cf(body.codice_fiscale_piva)})
     await db.clienti.insert_one(cliente.model_dump())
     return cliente
 

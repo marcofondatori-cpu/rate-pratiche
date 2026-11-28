@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowLeft, FilePlus2, Mail, Pencil, UserRound } from "lucide-react";
+import { ArrowLeft, FileDown, FilePlus2, Mail, Pencil, UserRound } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import ClienteFormDialog from "@/components/ClienteFormDialog";
@@ -12,12 +12,68 @@ import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
 import RegistraPagamenti from "@/components/RegistraPagamenti";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
-import { apiGet, apiPatch, errorMessage } from "@/lib/api";
+import { apiDownload, apiGet, apiPatch, errorMessage } from "@/lib/api";
 import { formatData, formatEuro } from "@/lib/format";
 import { queryClient } from "@/lib/queryClient";
-import type { ClienteDettaglio, DecadenzaItem, Pratica, ScadenzaRow, StatoPratica } from "@/lib/types";
+import type { ClienteDettaglio, DecadenzaItem, Pratica, Riepilogo, ScadenzaRow, StatoPratica } from "@/lib/types";
 import { STATI_PRATICA } from "@/lib/types";
 import { cn } from "@/lib/utils";
+
+async function scaricaPdf(path: string, nome: string) {
+  try {
+    await apiDownload(path, nome);
+  } catch (e) {
+    toast.error(errorMessage(e, "PDF non disponibile"));
+  }
+}
+
+function RiepilogoCliente({ scadenze, oggi, clienteId }: { scadenze: ScadenzaRow[]; oggi: string; clienteId: string }) {
+  const totale = scadenze.reduce((s, x) => s + x.importo_rata, 0);
+  const versato = scadenze.filter((x) => x.stato === "Pagata").reduce((s, x) => s + x.importo_rata, 0);
+  const scadute = scadenze.filter((x) => x.stato !== "Pagata" && x.data_scadenza_effettiva < oggi);
+  const prossima = scadenze.filter((x) => x.stato !== "Pagata" && x.data_scadenza_effettiva >= oggi)
+    .sort((a, b) => a.data_scadenza_effettiva.localeCompare(b.data_scadenza_effettiva))[0];
+  const pct = totale > 0 ? (versato / totale) * 100 : 0;
+  const box = "rounded-lg border bg-card p-4 shadow-xs";
+  return (
+    <div className="mb-8 animate-fade-up" data-testid="riepilogo-cliente">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className={box}>
+          <p className="text-xs text-muted-foreground">Totale dei piani</p>
+          <p className="mt-1 font-mono text-xl font-semibold" data-testid="riepilogo-totale">{formatEuro(totale)}</p>
+          <p className="text-xs text-muted-foreground">{scadenze.length} rate</p>
+        </div>
+        <div className={box}>
+          <p className="text-xs text-muted-foreground">Già versato</p>
+          <p className="mt-1 font-mono text-xl font-semibold text-emerald-700" data-testid="riepilogo-versato">{formatEuro(versato)}</p>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-emerald-500 transition-[width] duration-500" style={{ width: `${pct}%` }} />
+          </div>
+        </div>
+        <div className={box}>
+          <p className="text-xs text-muted-foreground">Resta da pagare</p>
+          <p className="mt-1 font-mono text-xl font-semibold" data-testid="riepilogo-residuo">{formatEuro(totale - versato)}</p>
+          <p className="text-xs text-muted-foreground" data-testid="riepilogo-prossima">
+            {prossima ? `Prossima: ${formatData(prossima.data_scadenza_effettiva)} · ${formatEuro(prossima.importo_rata)}` : "Nessuna rata futura"}
+          </p>
+        </div>
+        <div className={cn(box, scadute.length > 0 && "border-rose-200 bg-rose-50")}>
+          <p className="text-xs text-muted-foreground">Rate scadute non pagate</p>
+          <p className={cn("mt-1 font-mono text-xl font-semibold", scadute.length > 0 && "text-rose-700")} data-testid="riepilogo-scadute">{scadute.length}</p>
+          <p className="text-xs text-muted-foreground">{formatEuro(scadute.reduce((s, x) => s + x.importo_rata, 0))}</p>
+        </div>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button variant="outline" size="sm" onClick={() => scaricaPdf(`/clienti/${clienteId}/piano.pdf`, "piani.pdf")} data-testid="btn-pdf-cliente">
+          <FileDown className="size-4" /> PDF di tutte le pratiche
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => scaricaPdf(`/clienti/${clienteId}/piano.pdf?solo_da_pagare=true`, "rate_da_pagare.pdf")} data-testid="btn-pdf-da-pagare">
+          <FileDown className="size-4" /> PDF solo rate da pagare
+        </Button>
+      </div>
+    </div>
+  );
+}
 
 const STATO_TONE: Record<StatoPratica, string> = {
   Attiva: "bg-sky-100 text-sky-900",
@@ -116,6 +172,9 @@ function PraticaCard({ p, scadenze, decadenza }: { p: Pratica; scadenze: Scadenz
         />
       </div>
       <RegistraPagamenti p={p} scadenze={scadenze} />
+      <Button className="mt-2 w-full" variant="ghost" size="sm" onClick={() => scaricaPdf(`/clienti/${p.cliente_id}/piano.pdf?pratica_id=${p.id}`, "piano.pdf")} data-testid={`btn-pdf-pratica-${p.id}`}>
+        <FileDown className="size-4" /> Scarica piano PDF
+      </Button>
       <DocumentiPratica praticaId={p.id} />
       <ConfrontoPianoAde p={p} scadenze={scadenze} />
     </div>
@@ -128,6 +187,7 @@ export default function ClienteDetail() {
   const q = useQuery({ queryKey: ["cliente", id], queryFn: () => apiGet<ClienteDettaglio>(`/clienti/${id}`) });
   const dec = useQuery({ queryKey: ["decadenza"], queryFn: () => apiGet<DecadenzaItem[]>("/decadenza") });
   const decByPratica = new Map((dec.isError ? [] : dec.data ?? []).map((x) => [x.pratica_id, x]));
+  const riepilogo = useQuery({ queryKey: ["riepilogo"], queryFn: () => apiGet<Riepilogo>("/scadenze/riepilogo") });
   const d = q.isError ? undefined : q.data;
   const c = d?.cliente;
 
@@ -163,6 +223,8 @@ export default function ClienteDetail() {
           </div>
         )}
       </div>
+
+      {d && d.scadenze.length > 0 && riepilogo.data && <RiepilogoCliente scadenze={d.scadenze} oggi={riepilogo.data.oggi} clienteId={d.cliente.id} />}
 
       <h2 className="mb-3 text-xl font-semibold tracking-tight">Pratiche</h2>
       {d && d.pratiche.length === 0 && (

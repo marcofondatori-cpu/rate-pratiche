@@ -3,6 +3,7 @@ POST /pratiche/{id}/confronta reads the uploaded plan (PDF/image) and returns pi
 PUT /pratiche/{id}/piano replaces unpaid installments with the document's and attaches the file.
 Uses the AI document reader (15-30s)."""
 import pathlib
+import uuid
 
 DOC_PATH = pathlib.Path("/app/.emergent/test_docs/rottamazione_test.png")
 
@@ -10,7 +11,7 @@ DOC_PATH = pathlib.Path("/app/.emergent/test_docs/rottamazione_test.png")
 def _create_pratica(admin_client):
     cliente = admin_client.post("/clienti", json={
         "ragione_sociale": "tscheck-confronta-piano-cliente",
-        "codice_fiscale_piva": "TSCHECKCONF01",
+        "codice_fiscale_piva": f"TSCHECKCONF01{uuid.uuid4().hex[:6].upper()}",
     })
     assert cliente.status_code == 201, cliente.text
     cliente_id = cliente.json()["id"]

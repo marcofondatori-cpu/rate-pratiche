@@ -1,0 +1,201 @@
+"""Stampa PDF del piano rate per il cliente e logo dello studio."""
+
+import io
+import re
+from datetime import date
+from typing import Optional
+
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
+from fastapi.responses import Response, StreamingResponse
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.lib.utils import ImageReader
+from reportlab.platypus import Image, KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
+
+from lib.auth import require_role, require_staff
+from lib.dates import today_iso
+from lib.db import db
+from models.schemas import LogoInfo
+from routers.studio import _rows
+
+router = APIRouter()
+P = {"_id": 0}
+STUDIO = "Atena Consulting srl"
+LOGO_MIME = {"image/png", "image/jpeg"}
+NAVY = colors.HexColor("#0F2942")
+GRIGIO = colors.HexColor("#64748B")
+
+
+# ---------- Logo ----------
+@router.get("/studio/logo-info", response_model=LogoInfo, dependencies=[Depends(require_staff)])
+async def logo_info():
+    doc = await db.impostazioni.find_one({"key": "logo"}, {"_id": 0, "filename": 1})
+    return LogoInfo(presente=bool(doc), filename=doc.get("filename") if doc else None)
+
+
+@router.get("/studio/logo", dependencies=[Depends(require_staff)])
+async def get_logo():
+    doc = await db.impostazioni.find_one({"key": "logo"})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Logo non caricato")
+    return Response(content=bytes(doc["data"]), media_type=doc["mime"])
+
+
+@router.post("/studio/logo", response_model=LogoInfo, dependencies=[Depends(require_role("admin"))])
+async def upload_logo(file: UploadFile = File(...)):
+    data = await file.read()
+    mime = file.content_type or ""
+    if mime not in LOGO_MIME:
+        raise HTTPException(status_code=415, detail="Il logo deve essere un'immagine PNG o JPG")
+    if len(data) > 2 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Il logo non può superare 2 MB")
+    try:
+        ImageReader(io.BytesIO(data)).getSize()
+    except Exception:
+        raise HTTPException(status_code=415, detail="Immagine non leggibile")
+    await db.impostazioni.update_one({"key": "logo"}, {"$set": {"data": data, "mime": mime, "filename": file.filename}}, upsert=True)
+    return LogoInfo(presente=True, filename=file.filename)
+
+
+@router.delete("/studio/logo", response_model=LogoInfo, dependencies=[Depends(require_role("admin"))])
+async def delete_logo():
+    await db.impostazioni.delete_one({"key": "logo"})
+    return LogoInfo(presente=False)
+
+
+# ---------- PDF ----------
+def _eur(v: float) -> str:
+    s = f"{v:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"€ {s}"
+
+
+def _d(iso: Optional[str]) -> str:
+    return date.fromisoformat(iso[:10]).strftime("%d/%m/%Y") if iso else "—"
+
+
+def _header(logo: Optional[dict], titolo: str, sottotitolo: str) -> list:
+    st = ParagraphStyle("t", fontName="Helvetica-Bold", fontSize=16, leading=20, textColor=NAVY)
+    sub = ParagraphStyle("s", fontName="Helvetica", fontSize=9.5, leading=13, textColor=GRIGIO)
+    studio = ParagraphStyle("st", fontName="Helvetica-Bold", fontSize=12, textColor=NAVY, alignment=2)
+    if logo:
+        ir = ImageReader(io.BytesIO(bytes(logo["data"])))
+        w, h = ir.getSize()
+        hh = 16 * mm
+        ww = min(60 * mm, hh * w / h)
+        left = Image(io.BytesIO(bytes(logo["data"])), width=ww, height=ww * h / w)
+    else:
+        left = Paragraph(STUDIO, ParagraphStyle("lg", fontName="Helvetica-Bold", fontSize=15, textColor=NAVY))
+    top = Table([[left, Paragraph(STUDIO if logo else "", studio)]], colWidths=[100 * mm, 80 * mm])
+    top.setStyle(TableStyle([("VALIGN", (0, 0), (-1, -1), "MIDDLE"), ("LEFTPADDING", (0, 0), (-1, -1), 0),
+                             ("RIGHTPADDING", (0, 0), (-1, -1), 0), ("LINEBELOW", (0, 0), (-1, 0), 1.2, NAVY),
+                             ("BOTTOMPADDING", (0, 0), (-1, -1), 8)]))
+    return [top, Spacer(1, 7 * mm), Paragraph(titolo, st), Paragraph(sottotitolo, sub), Spacer(1, 5 * mm)]
+
+
+def _tabella_rate(rate: list, oggi: str) -> Table:
+    head = ["Rata", "Scadenza", "Capitale", "Interessi", "Totale rata", "Stato"]
+    rows = [head]
+    style = [
+        ("FONT", (0, 0), (-1, 0), "Helvetica-Bold", 8.5), ("FONT", (0, 1), (-1, -1), "Helvetica", 8.5),
+        ("BACKGROUND", (0, 0), (-1, 0), NAVY), ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
+        ("ALIGN", (2, 0), (4, -1), "RIGHT"), ("LINEBELOW", (0, 1), (-1, -1), 0.3, colors.HexColor("#E2E8F0")),
+        ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 4),
+    ]
+    for i, r in enumerate(rate, start=1):
+        if r.stato == "Pagata":
+            stato = f"Pagata il {_d(r.data_pagamento)}"
+            style.append(("TEXTCOLOR", (0, i), (-1, i), colors.HexColor("#047857")))
+        elif r.data_scadenza_effettiva < oggi:
+            stato = "Scaduta, da pagare"
+            style.append(("TEXTCOLOR", (0, i), (-1, i), colors.HexColor("#B91C1C")))
+        else:
+            stato = "Da pagare"
+        rows.append([f"{r.numero_rata}/{r.numero_rate}", _d(r.data_scadenza_effettiva), _eur(r.quota_capitale),
+                     _eur(r.interessi), _eur(r.importo_rata), stato])
+    t = Table(rows, colWidths=[16 * mm, 24 * mm, 28 * mm, 24 * mm, 30 * mm, 58 * mm], repeatRows=1)
+    t.setStyle(TableStyle(style))
+    return t
+
+
+def _box_totali(items: list[tuple[str, str]]) -> Table:
+    t = Table([[Paragraph(f"<font size=8 color='#64748B'>{k}</font><br/><b>{v}</b>",
+                          ParagraphStyle("b", fontName="Helvetica", fontSize=11, leading=15)) for k, v in items]],
+              colWidths=[180 * mm / len(items)] * len(items))
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#F1F5F9")),
+                           ("BOX", (0, 0), (-1, -1), 0.4, colors.HexColor("#CBD5E1")),
+                           ("TOPPADDING", (0, 0), (-1, -1), 6), ("BOTTOMPADDING", (0, 0), (-1, -1), 6)]))
+    return t
+
+
+@router.get("/clienti/{cliente_id}/piano.pdf", dependencies=[Depends(require_staff)])
+async def piano_pdf(cliente_id: str, pratica_id: Optional[str] = None, solo_da_pagare: bool = Query(False)):
+    c = await db.clienti.find_one({"id": cliente_id}, P)
+    if not c:
+        raise HTTPException(status_code=404, detail="Cliente non trovato")
+    q: dict = {"cliente_id": cliente_id}
+    if pratica_id:
+        q["id"] = pratica_id
+    pratiche = await db.pratiche.find(q, P).sort("created_at", 1).to_list(1000)
+    if not pratiche:
+        raise HTTPException(status_code=404, detail="Pratica non trovata")
+    scad = await db.scadenze.find({"pratica_id": {"$in": [p["id"] for p in pratiche]}}, P) \
+        .sort([("numero_rata", 1)]).to_list(10000)
+    rows = await _rows(scad)
+    oggi = today_iso()
+    logo = await db.impostazioni.find_one({"key": "logo"})
+
+    if solo_da_pagare:
+        titolo = "Promemoria rate da pagare"
+    elif pratica_id:
+        titolo = "Piano di rateizzazione"
+    else:
+        titolo = "Riepilogo piani di rateizzazione"
+    sotto = f"{c['ragione_sociale']} · C.F./P.IVA {c['codice_fiscale_piva']} · situazione al {_d(oggi)}"
+    story = _header(logo, titolo, sotto)
+
+    sec = ParagraphStyle("sec", fontName="Helvetica-Bold", fontSize=11.5, leading=15, textColor=NAVY, spaceBefore=4)
+    info = ParagraphStyle("inf", fontName="Helvetica", fontSize=8.5, leading=12, textColor=GRIGIO)
+    tot_versato = tot_residuo = 0.0
+    for p in pratiche:
+        rate = [r for r in rows if r.pratica_id == p["id"]]
+        versato = sum(r.importo_rata for r in rate if r.stato == "Pagata")
+        residuo = sum(r.importo_rata for r in rate if r.stato != "Pagata")
+        tot_versato += versato
+        tot_residuo += residuo
+        mostra = [r for r in rate if r.stato != "Pagata"] if solo_da_pagare else rate
+        if solo_da_pagare and not mostra:
+            continue
+        blocco = [Paragraph(f"{p['tipo_atto']} n. {p['numero_atto']}", sec),
+                  Paragraph(f"Ente: {p['ente']} · Importo dilazionato {_eur(p['importo_totale'])} in {p['numero_rate']} rate"
+                            + (f" · interessi {str(p['tasso_interessi']).replace('.', ',')}% annuo" if p.get("tasso_interessi") else ""), info),
+                  Spacer(1, 2.5 * mm)]
+        if not solo_da_pagare:
+            scadute = sum(1 for r in rate if r.stato != "Pagata" and r.data_scadenza_effettiva < oggi)
+            blocco += [_box_totali([("Totale piano", _eur(versato + residuo)), ("Già versato", _eur(versato)),
+                                    ("Da versare", _eur(residuo)), ("Rate scadute non pagate", str(scadute))]),
+                       Spacer(1, 3 * mm)]
+        story += [KeepTogether(blocco), _tabella_rate(mostra, oggi), Spacer(1, 7 * mm)]
+
+    if len(pratiche) > 1 or solo_da_pagare:
+        story += [_box_totali([("Totale già versato", _eur(tot_versato)), ("Totale da versare", _eur(tot_residuo))])]
+    if solo_da_pagare and tot_residuo == 0:
+        story += [Paragraph("Non ci sono rate da pagare.", info)]
+
+    def footer(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7.5)
+        canvas.setFillColor(GRIGIO)
+        canvas.drawString(15 * mm, 10 * mm, f"{STUDIO} · documento informativo, fanno fede gli atti dell'ente impositore")
+        canvas.drawRightString(195 * mm, 10 * mm, f"Pagina {doc.page}")
+        canvas.restoreState()
+
+    buf = io.BytesIO()
+    SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=14 * mm, bottomMargin=18 * mm,
+                      title=titolo, author=STUDIO).build(story, onFirstPage=footer, onLaterPages=footer)
+    buf.seek(0)
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", c["ragione_sociale"]).strip("_")[:40] or "cliente"
+    suffix = "rate_da_pagare" if solo_da_pagare else (f"piano_{pratiche[0]['numero_atto']}" if pratica_id else "piani")
+    return StreamingResponse(buf, media_type="application/pdf",
+                             headers={"Content-Disposition": f'attachment; filename="{slug}_{suffix}.pdf"'})

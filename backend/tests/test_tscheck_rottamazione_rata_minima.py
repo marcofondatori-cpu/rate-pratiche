@@ -18,9 +18,10 @@ def test_anteprima_rata_minima_riduce_numero_rate(admin_client):
 
 
 def test_pratica_rottamazione_rata_minima(admin_client):
+    import uuid
     cliente = admin_client.post("/clienti", json={
         "ragione_sociale": "tscheck-rottamazione-rata-minima-cliente",
-        "codice_fiscale_piva": "TSCHECKRM01",
+        "codice_fiscale_piva": f"TSCHECKRM01{uuid.uuid4().hex[:6].upper()}",
     })
     assert cliente.status_code == 201, cliente.text
     cliente_id = cliente.json()["id"]

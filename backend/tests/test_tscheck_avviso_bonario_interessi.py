@@ -41,9 +41,10 @@ def test_anteprima_avviso_bonario_calcola_interessi_corretti(admin_client):
 
 
 def test_create_pratica_avviso_bonario_salva_totale_interessi(admin_client):
+    import uuid
     cliente = admin_client.post("/clienti", json={
         "ragione_sociale": "tscheck-avviso-bonario-cliente",
-        "codice_fiscale_piva": "TSCHECKAB01",
+        "codice_fiscale_piva": f"TSCHECKAB01{uuid.uuid4().hex[:6].upper()}",
     })
     assert cliente.status_code == 201, cliente.text
     cliente_id = cliente.json()["id"]

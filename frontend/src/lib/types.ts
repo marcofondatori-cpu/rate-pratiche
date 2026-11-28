@@ -295,3 +295,8 @@ export const TASSI_DEFAULT: Partial<Record<TipoAtto, string>> = {
 export const TASSO_CARTELLE_INPS = "4,65";
 export const DECORRENZA_ROTTAMAZIONE = "2026-08-01";
 export const PRIMA_RATA_ROTTAMAZIONE = "2026-07-31";
+
+export interface LogoInfo {
+  presente: boolean;
+  filename: string | null;
+}

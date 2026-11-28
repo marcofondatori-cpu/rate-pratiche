@@ -165,6 +165,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
     a_fine_trimestre: atto.cadenza_rate === "Trimestrale" && atto.a_fine_trimestre,
     tasso_interessi: num(atto.tasso_interessi || "0") || 0,
     decorrenza_interessi: atto.decorrenza_interessi || null,
+    rata_minima: atto.tipo_atto === "Rottamazione" ? 100 : 0,
   };
   const anteprima = useQuery({
     queryKey: ["anteprima", piano],
@@ -396,7 +397,7 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
           {atto.cadenza_rate === "Trimestrale" && (
             <label className="flex items-center gap-2 text-sm sm:col-span-2">
               <Checkbox checked={atto.a_fine_trimestre} onCheckedChange={(v) => setAtto((a) => ({ ...a, a_fine_trimestre: v === true }))} data-testid="input-fine-trimestre" />
-              Rate successive alla prima all'ultimo giorno di ogni trimestre (regola avvisi bonari)
+              Rate successive alla prima a fine mese, ogni 3 mesi dalla prima (regola Agenzia per gli avvisi bonari)
             </label>
           )}
           <div className="space-y-1.5">
@@ -422,6 +423,11 @@ export default function PraticaWizard({ initialImport = null, initialClienteId =
             <div><p className="text-muted-foreground">Ente</p><p className="font-medium">{atto.ente}</p></div>
             <div><p className="text-muted-foreground">Totale</p><p className="font-mono font-medium">{formatEuro(piano.importo_totale)}</p></div>
           </div>
+          {!unica && rate.length > 0 && rate.length < piano.numero_rate && (
+            <p className="flex items-center gap-2 rounded-md border border-sky-200 bg-sky-50 px-3 py-2 text-sm text-sky-900" data-testid="anteprima-rate-ridotte-info">
+              <Info className="size-4" /> Rate ridotte da {piano.numero_rate} a {rate.length}: ogni rata della rottamazione deve essere almeno 100 €.
+            </p>
+          )}
           {slittate > 0 && (
             <p className="flex items-center gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900" data-testid="anteprima-slittate-info">
               <Info className="size-4" /> {slittate} {slittate === 1 ? "rata è stata spostata" : "rate sono state spostate"} al primo giorno feriale successivo.

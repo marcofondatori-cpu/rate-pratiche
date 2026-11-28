@@ -1,0 +1,118 @@
+{
+  "iteration": 2,
+  "mode": "retest",
+  "summary": "Retest of the customer-reported avviso bonario / AdE plan bug. Re-ran the pre-existing backend suite (8/8 passed) then added 6 new backend test files (11 new tests) and 3 new browser checks covering every criterion in this briefing's acceptance_matrix (3 official AdE cases, prima-scadenza 60/30 giorni, default tassi per tipo atto in wizard, calendario bimestrale rottamazione-quinquies, rata minima 100 EUR, tolleranza decadenza solo su prima/ultima rata). The pre-existing wizard-avviso-bonario-interessi browser check had encoded the OLD (buggy) expected values from before the fix (rata2 31/03/2027 / interessi 15,09) - rerunning it now correctly FAILS against the fixed app, confirming the fix is live; it was updated to assert the correct AdE-matching values (rata2 01/02/2027 / interessi 10,94) and now passes, giving end-to-end (UI+API) confirmation of the bug fix. All 6 acceptance_matrix criteria check out: the app's avviso bonario plan now matches the official AdE 'Determinazione dei versamenti rateali' plans exactly for all 3 real BELLAGIO SRL atti cited in the customer_case (verified via the anteprima API with the exact figures from the PDFs, read-only - no seeded pratica was touched).",
+  "passed": 14,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Avviso bonario plan equals the official AdE plan - caso 1 (atto 17486472511)",
+      "name": "test_tscheck_anteprima_ade_casi_ufficiali.py::test_caso1_atto_17486472511",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/pratiche/anteprima {prima 2026-10-23, 14913.73, 20 rate Trimestrale a_fine_trimestre, 3.5%, decorrenza 2026-09-01} -> 200; rata1 23/10/2026 cap 745.81 int 0; rata2 01/02/2027 cap 745.68 int 10.94; rata3 30/04/2027 int 17.30; rata4 20/08/2027 int 23.88; rata5 02/11/2027; rata7 02/05/2028; rata20 31/07/2031 int 128.35 - all match"
+    },
+    {
+      "criterion": "Avviso bonario plan equals the official AdE plan - caso 2 (atto 10333822517)",
+      "name": "test_tscheck_anteprima_ade_casi_ufficiali.py::test_caso2_atto_10333822517",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/pratiche/anteprima {prima 2025-09-22, 5740.67, decorrenza 2025-08-01} -> 200; rata15 03/04/2029 int 36.85 (Pasquetta 2029 = 02/04, slitta al 03/04); rata13 02/10/2028 int 31.84 - both match"
+    },
+    {
+      "criterion": "Avviso bonario plan equals the official AdE plan - caso 3 (atto 14411762413)",
+      "name": "test_tscheck_anteprima_ade_casi_ufficiali.py::test_caso3_atto_14411762413",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/pratiche/anteprima {prima 2025-11-14, 9064.95, decorrenza 2025-11-01} -> 200; rata1 cap 453.39; rata2 02/03/2026 int 5.22; rata20 02/09/2030 int 76.71 - all match"
+    },
+    {
+      "criterion": "Avviso bonario plan equals the official AdE plan (UI end-to-end, caso 1)",
+      "name": "wizard-avviso-bonario-interessi",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Rerun against the live app FAILED first with the old script's stale pre-fix expectations (rata2 31/03/2027 int 15,09 vs actual 01/02/2027 int 10,94), confirming the bug fix changed app behaviour; script updated to the correct AdE values and rerun PASSED (rata1 23/10/2026 int 0,00; rata2 01/02/2027 int 10,94 756,62; rata3 30/04/2027 int 17,30; rata4 20/08/2027); pratica saved and scadenze-table shown"
+    },
+    {
+      "criterion": "Avviso bonario first due date 60/30 giorni tramite lo studio (API)",
+      "name": "test_tscheck_prima_scadenza_avviso_bonario.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "GET /api/pratiche/prima-scadenza?data_notifica=2026-07-20 -> 200 {giorni:60, data_effettiva:2026-10-23}; &tramite_studio=true -> {giorni:30, data_effettiva:2026-09-23}"
+    },
+    {
+      "criterion": "Avviso bonario first due date 60/30 giorni tramite lo studio (wizard UI)",
+      "name": "wizard-prima-scadenza-tramite-studio",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Tipo atto Avviso Bonario + data notifica 20/07/2026 auto-fills prima scadenza 2026-10-23; ticking 'Ricevuto tramite lo studio' changes it live to 2026-09-23"
+    },
+    {
+      "criterion": "Default dilazione rates per tipo atto in wizard",
+      "name": "wizard-default-tassi-dilazione",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Cartella Esattoriale + ADER -> tasso 4,5; switching ente to INPS -> 4,65; back to ADER -> 4,5; Rottamazione -> cadenza Bimestrale, tasso 3, decorrenza 2026-08-01, prima scadenza auto-filled 2026-07-31"
+    },
+    {
+      "criterion": "Bimonthly rottamazione-quinquies calendar",
+      "name": "test_tscheck_rottamazione_calendario_bimestrale.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/pratiche/anteprima {prima 2026-07-31, 5400, 54 rate Bimestrale, tasso 3, decorrenza 2026-08-01} -> 200, 54 rows; dates 31/07/2026, 30/09/2026, 30/11/2026, 31/01/2027 (fine mese), last nominal 2035-05-31 - all match"
+    },
+    {
+      "criterion": "Rottamazione minimum 100 EUR per rata (API)",
+      "name": "test_tscheck_rottamazione_rata_minima.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "POST /api/pratiche/anteprima {rata_minima:100, importo 2500, 54 rate Bimestrale} -> 200, 25 rows (2500//100); POST /api/pratiche with same body -> 201, 25 scadenze saved"
+    },
+    {
+      "criterion": "Rottamazione minimum 100 EUR per rata (wizard UI info message)",
+      "name": "wizard-rottamazione-rata-minima",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Tipo Rottamazione, importo 2500, 54 rate -> anteprima-rate-ridotte-info shows 'Rate ridotte da 54 a 25'; table has exactly 25 rows (anteprima-rata-25 visible, anteprima-rata-26 absent)"
+    },
+    {
+      "criterion": "Rottamazione-quinquies tolerance only first/last rata",
+      "name": "test_tscheck_decadenza_tolleranza_rottamazione.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Unit test of lib.decadenza.valuta (pure function, no DB/HTTP side effects): Rottamazione+Bimestrale rata 2 overdue 2gg -> 'superato' with 'nessuna tolleranza'; Rottamazione+Trimestrale (vecchia rottamazione) rata 2 overdue 2gg -> 'attenzione' within 5-day tolerance (limite +5gg); Rottamazione+Bimestrale rata 1 overdue 3gg -> 'attenzione'"
+    },
+    {
+      "criterion": "Regression spot-check: pre-existing suite still green (confronta piano, decadenza automatica, regole admin-only)",
+      "name": "full backend pytest suite",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "cd /app/backend && python -m pytest -q -> 19 passed in 15.16s (8 pre-existing + 11 new, no regressions)"
+    },
+    {
+      "criterion": "Regression spot-check: admin menu hidden from collaboratore (pre-existing)",
+      "name": "menu-admin-nascosto-collaboratore",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran by name: nav-regole/nav-referenti/nav-utenti still absent for collab+clerk_test@studio.it; direct nav to /regole still blocked"
+    },
+    {
+      "criterion": "Regression spot-check: regole decadenza admin edit + studio branding (pre-existing)",
+      "name": "regole-decadenza-admin-edita / studio-name-branding",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Both re-ran by name against the public preview URL without changes and passed"
+    }
+  ],
+  "bugs": [],
+  "action_items": [
+    "The pre-existing wizard-avviso-bonario-interessi check's persisted script had hard-coded the OLD buggy expected values (rata2 31/03/2027, interessi 15,09) from before the customer bug fix. Updated it in this iteration to the correct AdE values so future reruns validate against the fix, not the bug. No main-agent action needed."
+  ],
+  "retest_needed": false,
+  "notes": [
+    "customer_case verified read-only: the 3 real BELLAGIO SRL atti values were only used as input numbers to the stateless /pratiche/anteprima endpoint (no DB writes touching the seeded pratiche); the official plans themselves were never modified.",
+    "calendario-mensile-mostra-rate, confronta-piano-ade-ui and importa-multipla-regressione (from iteration_1, not part of this briefing's acceptance_matrix) were not re-run this round to conserve single-use Clerk tickets/time; they are covered by iteration_1's report and no code touching those flows changed in this iteration.",
+    "Clerk sign-in tickets are single-use; make_test_users.py was re-run before every browser check in this session to avoid 'token already used' false failures.",
+    "No application code was modified by the testing agent. 0 bugs found; the customer-reported discrepancy between the app's avviso bonario plan and the official AdE plan is confirmed FIXED (not re-broken) in both the API and the wizard UI."
+  ]
+}

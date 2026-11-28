@@ -22,13 +22,19 @@ def test_anteprima_avviso_bonario_calcola_interessi_corretti(admin_client):
     assert rata1["numero_rata"] == 1
     assert rata1["data_scadenza_effettiva"] == "2026-10-23"
     assert rata1["interessi"] == 0
+    assert rata1["quota_capitale"] == 745.81  # il resto del troncamento va sulla prima rata
 
-    assert rata2["data_scadenza_effettiva"] == "2027-03-31"
-    assert rata2["interessi"] == 15.09
-    assert round(rata2["importo_rata"], 2) == 760.78
+    # Valori del piano ufficiale AdE "Determinazione dei versamenti rateali" (atto 17486472511)
+    assert rata2["data_scadenza_effettiva"] == "2027-02-01"
+    assert rata2["quota_capitale"] == 745.68
+    assert rata2["interessi"] == 10.94
+    assert round(rata2["importo_rata"], 2) == 756.62
 
-    assert rata3["data_scadenza_effettiva"] == "2027-06-30"
-    assert rata3["interessi"] == 21.59
+    assert rata3["data_scadenza_effettiva"] == "2027-04-30"
+    assert rata3["interessi"] == 17.30
+    assert piano[3]["data_scadenza_effettiva"] == "2027-08-20"  # proroga 1–20 agosto
+    assert piano[19]["data_scadenza_effettiva"] == "2031-07-31"
+    assert piano[19]["interessi"] == 128.35
 
     for r_ in piano:
         assert "quota_capitale" in r_ and "interessi" in r_ and "importo_rata" in r_

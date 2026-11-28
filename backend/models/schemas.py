@@ -50,6 +50,7 @@ class PianoIn(BaseModel):
     a_fine_trimestre: bool = False  # rate successive all'ultimo giorno di ogni trimestre (avvisi bonari)
     tasso_interessi: float = Field(default=0, ge=0, le=30)  # % annuo sulle rate successive alla prima
     decorrenza_interessi: Optional[date] = None
+    rata_minima: float = Field(default=0, ge=0)  # rottamazione: 100 € → numero rate ridotto d'ufficio
 
 
 class RataAnteprima(BaseModel):

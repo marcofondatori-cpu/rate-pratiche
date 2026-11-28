@@ -6,6 +6,8 @@ Tipi di regola:
   successiva non pagata entro la scadenza della rata seguente (art. 15-ter DPR 602/1973). Per l'ultima rata
   si applica la stessa tolleranza della prima.
 - tolleranza: qualsiasi rata non pagata oltre X giorni dalla scadenza (definizione agevolata: 5 gg).
+  Rottamazione-quinquies (Rottamazione con rate bimestrali): tolleranza solo su prima e ultima rata,
+  le rate intermedie vanno pagate entro la scadenza.
 - nessuna: nessun controllo.
 Quando il limite è superato la pratica Attiva diventa Decaduta in automatico, salvo che un utente l'abbia
 riportata manualmente ad Attiva (decadenza_override)."""
@@ -57,6 +59,9 @@ def valuta(pratica: dict, rate: list[dict], regola: RegolaDecadenza, oggi: str):
 
     if regola.tipo_regola == "tolleranza":
         r = overdue[0]
+        quinquies = pratica.get("tipo_atto") == "Rottamazione" and pratica.get("cadenza_rate") == "Bimestrale"
+        if quinquies and r["numero_rata"] not in (1, rate[-1]["numero_rata"]):
+            return "superato", f"Rata {r['numero_rata']} non pagata entro la scadenza (nessuna tolleranza sulle rate intermedie)", r["data_scadenza_effettiva"]
         limite = _plus(r["data_scadenza_effettiva"], t)
         if limite < oggi:
             return "superato", f"Rata {r['numero_rata']} non pagata oltre i {t} giorni di tolleranza", limite

@@ -50,8 +50,15 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 
 ## Interessi di dilazione e fine trimestre (fix segnalato dall'utente: piani diversi dall'AdE)
 - PianoIn: `a_fine_trimestre` (rate successive alla prima all'ultimo giorno di ogni trimestre solare, poi slittamento festivi), `tasso_interessi` (% annuo), `decorrenza_interessi`. Interessi solo dalla 2ª rata: quota_capitale × tasso × giorni(decorrenza→scadenza effettiva)/365, arrotondati al centesimo; importo_rata = capitale + interessi. Scadenza ha quota_capitale + interessi; Pratica ha totale_interessi.
-- Avviso Bonario (wizard e AI): trimestrale, fine trimestre, 3,5%, decorrenza = 1° giorno del 2° mese dopo la data di elaborazione/notifica. Esempio reale: elaborazione 20/07/2026, 1ª rata 23/10/2026 → 2ª 31/03/2027 interessi 15,09 €.
+- Avviso Bonario (wizard e AI): trimestrale, fine trimestre, 3,5%, decorrenza = 1° giorno del 2° mese dopo la data di elaborazione/notifica. Esempio reale (piano AdE): elaborazione 20/07/2026, 1ª rata 23/10/2026 (745,81) → 2ª 01/02/2027 interessi 10,94 €, 4ª 20/08/2027.
 - Confronto con piano AdE su pratica esistente: scheda cliente → "Confronta con il piano dell'Agenzia" (POST /api/pratiche/{id}/confronta, file allegato alla pratica) → dialog con differenze; "Usa il piano dell'Agenzia" (PUT /api/pratiche/{id}/piano) sostituisce le rate non pagate (le pagate restano; rate non pagate oltre l'ultima del piano AdE vengono rimosse).
+
+## Regola AdE avvisi bonari (verificata su 3 piani ufficiali "Determinazione dei versamenti rateali", 60/60 rate identiche)
+- a_fine_trimestre=True + Trimestrale ⇒ modalità AdE: rata i (i≥1) = ultimo giorno del mese (mese prima rata + 3·i), NON fine trimestre solare.
+- Quota capitale = totale/n troncata al centesimo; il resto va sulla PRIMA rata.
+- Interessi = capitale × tasso × giorni/365 con giorni = (scadenza teorica − decorrenza) + 1, arrotondati al centesimo.
+- Scadenza effettiva: slittamento weekend/festivi (incluso Lunedì dell'Angelo) + proroga versamenti 1–20 agosto al 20 agosto.
+- Test di riferimento: /tmp/ade/check.py (fuori repo), backend/tests/test_tscheck_avviso_bonario_interessi.py.
 
 ## Tassi predefiniti e prima scadenza (lib/rate.py)
 - TASSI_DEFAULT (mirror TS in lib/types.ts): Avviso Bonario 3,5% · Cartella Esattoriale 4,5% (ADER art. 19, mensile) · Rottamazione 3% dal 01/08/2026 (quinquies). Applicati scegliendo il tipo nel wizard e nell'estrazione AI se l'atto non indica il tasso; sempre modificabili.

@@ -169,7 +169,7 @@ async def update_cliente(cliente_id: str, body: ClienteIn):
 # ---------- Pratiche ----------
 def _piano(b: PianoIn) -> list[dict]:
     return genera_piano(b.data_prima_scadenza, b.importo_totale, b.numero_rate, b.cadenza_rate,
-                        b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi)
+                        b.a_fine_trimestre, b.tasso_interessi, b.decorrenza_interessi, b.rata_minima)
 
 
 @router.get("/pratiche/prima-scadenza", response_model=PrimaScadenzaOut)
@@ -190,7 +190,7 @@ async def create_pratica(body: PraticaIn):
         raise HTTPException(status_code=404, detail="Cliente non trovato")
     piano = _piano(body)
     pratica = Pratica(
-        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id", "decorrenza_interessi"}),
+        **body.model_dump(exclude={"data_prima_scadenza", "data_notifica", "numero_rate", "documento_id", "decorrenza_interessi", "rata_minima"}),
         numero_rate=len(piano),
         data_notifica=body.data_notifica.isoformat() if body.data_notifica else None,
         decorrenza_interessi=body.decorrenza_interessi.isoformat() if body.decorrenza_interessi else None,

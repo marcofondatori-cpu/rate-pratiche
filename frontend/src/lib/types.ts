@@ -38,6 +38,7 @@ export interface PianoIn {
   a_fine_trimestre: boolean;
   tasso_interessi: number;
   decorrenza_interessi: string | null;
+  rata_minima: number;
 }
 
 export interface RataAnteprima {

@@ -4,7 +4,7 @@ import type { ImportJob, ImportazioneOut } from "@/lib/types";
 // Uploads a document and waits for the background AI reading (long ADER plans take 1-3 minutes).
 export async function importaDocumento(file: File): Promise<ImportazioneOut> {
   const job = await apiUpload<ImportJob>("/documenti/importa", file);
-  const fine = Date.now() + 9 * 60_000;
+  const fine = Date.now() + 20 * 60_000;
   while (Date.now() < fine) {
     await new Promise((r) => setTimeout(r, 2500));
     let j: ImportJob;

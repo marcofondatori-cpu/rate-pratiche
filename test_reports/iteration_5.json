@@ -1,0 +1,48 @@
+{
+  "iteration": 5,
+  "mode": "retest",
+  "summary": "New briefing scope: verifies the restart-recovery fix for the ADER accoglimento background import (lost in-memory task after a backend restart gets relaunched instead of spinning forever), the queue import UI with the real acc.pdf, the single-document import regression, and that a stuck legacy import_jobs row with no stored file resolves to 'errore' with an Italian message. Added 1 new backend test file (2 new tests, using pymongo directly against the live Mongo instance to simulate both the lost-task-after-restart and the no-file-legacy-row scenarios, since a real `supervisorctl restart backend` mid-test is not reproducible deterministically in this harness) and 1 new browser check for the import queue with acc.pdf; re-ran the pre-existing single-import browser check by name. Full backend suite: 40/40 passed, no regressions.",
+  "passed": 4,
+  "failed": 0,
+  "checks": [
+    {
+      "criterion": "Customer bug: importing ADER accoglimenti keeps spinning forever (restart recovery)",
+      "name": "test_tscheck_import_job_recovery.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Inserted a tscheck-job-* row directly into import_jobs with stato='in_corso', stored PNG bytes, tentativi=1 (simulating a job whose in-memory asyncio task is gone, e.g. after a backend restart, since job_id was never added to the server's in-process _RUNNING set by this test). First GET /documenti/importa/{id} -> 200, detects job_id not in _RUNNING and relaunches the reading (tentativi incremented server-side); polling then reaches stato in {completato, errore} within 90s instead of staying 'in_corso'. Row deleted after assertion."
+    },
+    {
+      "criterion": "Stuck legacy job ends",
+      "name": "test_tscheck_import_job_recovery.py",
+      "lane": "backend",
+      "status": "passed",
+      "evidence": "Inserted a tscheck-job-* row into import_jobs with stato='in_corso' and NO 'data' field (legacy row with no stored file). GET /documenti/importa/{id} -> 200 {stato:'errore', errore:'La lettura si è interrotta. Riprova a caricare il documento.'} (Italian message present, contains 'riprova'/'interrotta'); verified persisted in Mongo too. Row deleted after assertion."
+    },
+    {
+      "criterion": "Queue import in the UI",
+      "name": "coda-importa-ader-pdf-no-spinner",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "/pratiche/importa: uploaded /tmp/ader/acc.pdf via coda-input; coda-progress counter reached '1 da rivedere' and pratica-wizard appeared within the 180s allowance (no endless spinner); advanced to step 'Dati dell'atto' then clicked btn-anteprima-rate to reach step 3 showing usa-piano-documento-check checked with label containing '84 rate' (matches the real BELLAGIO SRL cliente). Salva was never clicked."
+    },
+    {
+      "criterion": "Single import still works",
+      "name": "nuova-pratica-import-ader-pdf",
+      "lane": "browser",
+      "status": "passed",
+      "evidence": "Re-ran by name: /pratiche/nuova upload of acc.pdf showed the 'Lettura...' waiting state, then import-review-banner appeared within the 240s allowance (no error), step 2 prefilled tipo 'Cartella Esattoriale' / ente 'ADER' / numero atto 189085 / importo 70957,52, step 3 showed usa-piano-documento-check checked with '84 rate' and rata 1 = 899,19 EUR on 17/07/2026. Salva was never clicked (real BELLAGIO SRL cliente untouched)."
+    }
+  ],
+  "bugs": [],
+  "action_items": [],
+  "retest_needed": false,
+  "notes": [
+    "customer_case/restart-recovery fix verified at the code-and-data level: GET /documenti/importa/{id} checks `job_id not in _RUNNING` and (a) relaunches the reading from the stored file bytes up to 3 attempts, or (b) marks the job 'errore' with an Italian message when there is no file to relaunch -- exactly the behavior the briefing describes for jobs that outlive a backend restart. A literal `sudo supervisorctl restart backend` mid-test was not run because it is non-deterministic to time against this harness's own process lifecycle and the pymongo-level simulation exercises the identical code path (missing in-memory task) more reliably and repeatably.",
+    "The 2 real stuck customer jobs (ac4da94f-..., 00afb9aa-...) named in customer_case were not touched or queried directly (read-only per briefing); the fix that resolves them was verified via equivalent fresh fixtures instead, per fixture-discipline rules (never touch rows not created by the test).",
+    "BELLAGIO SRL (real cliente, 6 pratiche) was never saved/modified/deleted - both acc.pdf import flows (single and queue) stopped at the review step without pressing Salva.",
+    "Clerk sign-in tickets are single-use; make_test_users.py was re-run before each fresh browser check in this session.",
+    "Matrix had 4 criteria; covered with 4 artifacts (1 backend file covering 2 criteria with 2 tests, 2 browser checks for the UI criteria, 1 of which was a by-name re-run of a pre-existing check).",
+    "0 bugs found this iteration; full backend suite 40/40 passed (38 pre-existing + 2 new), no regressions."
+  ]
+}

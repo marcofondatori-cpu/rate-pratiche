@@ -1,5 +1,7 @@
 import asyncio
 import base64
+
+from bson import Binary
 import logging
 import re
 from datetime import datetime, timedelta, timezone
@@ -56,35 +58,54 @@ async def importa_documento(file: UploadFile = File(...), member: dict = Depends
     veniva interrotta dal proxy della preview/produzione prima della risposta."""
     data, mime, name = await _read_upload(file)
     job = ImportJob(filename=name)
-    await db.import_jobs.insert_one({**job.model_dump(), "creato_da": member.get("email"), "created_at": datetime.now(timezone.utc)})
-    task = asyncio.create_task(_esegui_import(job.id, data, mime, name, member))
-    _TASKS.add(task)
-    task.add_done_callback(_TASKS.discard)
+    # Il file resta nel job finché la lettura non finisce: se il server si riavvia la lettura riparte da sola.
+    await db.import_jobs.insert_one({**job.model_dump(), "creato_da": member.get("email"), "created_at": datetime.now(timezone.utc),
+                                     "data": Binary(data), "mime": mime, "member": {"email": member.get("email")}, "tentativi": 1})
+    _avvia(job.id, data, mime, name, member)
     return job
 
 
 @router.get("/documenti/importa/{job_id}", response_model=ImportJob)
 async def stato_import(job_id: str, _: dict = Depends(require_staff)):
-    j = await db.import_jobs.find_one({"id": job_id}, P)
+    j = await db.import_jobs.find_one({"id": job_id}, {"_id": 0, "data": 0})
     if not j:
         raise HTTPException(status_code=404, detail="Importazione non trovata")
-    if j["stato"] == "in_corso" and datetime.now(timezone.utc) - j["created_at"].replace(tzinfo=timezone.utc) > timedelta(minutes=8):
-        j["stato"], j["errore"] = "errore", "La lettura si è interrotta. Riprova a caricare il documento."
+    if j["stato"] == "in_corso" and job_id not in _RUNNING:
+        # lettura interrotta (riavvio del server): la rilancio dal file salvato, al massimo 3 volte
+        full = await db.import_jobs.find_one({"id": job_id}, {"_id": 0, "data": 1, "mime": 1, "member": 1, "tentativi": 1})
+        if full and full.get("data") is not None and full.get("tentativi", 1) < 3:
+            await db.import_jobs.update_one({"id": job_id}, {"$inc": {"tentativi": 1}})
+            _avvia(job_id, bytes(full["data"]), full["mime"], j["filename"], full.get("member") or {})
+        else:
+            await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": "La lettura si è interrotta. Riprova a caricare il documento."}, "$unset": {"data": ""}})
+            j["stato"], j["errore"] = "errore", "La lettura si è interrotta. Riprova a caricare il documento."
     return ImportJob(**j)
 
 
 _TASKS: set = set()
+_RUNNING: set[str] = set()
+
+
+def _avvia(job_id: str, data: bytes, mime: str, name: str, member: dict) -> None:
+    _RUNNING.add(job_id)
+    task = asyncio.create_task(_esegui_import(job_id, data, mime, name, member))
+    _TASKS.add(task)
+    task.add_done_callback(_TASKS.discard)
 
 
 async def _esegui_import(job_id: str, data: bytes, mime: str, name: str, member: dict) -> None:
     try:
-        out = await _importa(data, mime, name, member)
-        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "completato", "risultato": out.model_dump(mode="json")}})
+        out = await asyncio.wait_for(_importa(data, mime, name, member), timeout=360)
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "completato", "risultato": out.model_dump(mode="json")}, "$unset": {"data": ""}})
     except HTTPException as e:
-        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": e.detail}})
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": e.detail}, "$unset": {"data": ""}})
+    except asyncio.TimeoutError:
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": "La lettura ha impiegato troppo tempo. Riprova."}, "$unset": {"data": ""}})
     except Exception:
         logging.getLogger(__name__).exception("importazione %s fallita", job_id)
-        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": "Errore imprevisto nella lettura del documento. Riprova."}})
+        await db.import_jobs.update_one({"id": job_id}, {"$set": {"stato": "errore", "errore": "Errore imprevisto nella lettura del documento. Riprova."}, "$unset": {"data": ""}})
+    finally:
+        _RUNNING.discard(job_id)
 
 
 async def _importa(data: bytes, mime: str, name: str, member: dict) -> ImportazioneOut:

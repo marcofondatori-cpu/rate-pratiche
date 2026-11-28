@@ -94,6 +94,7 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 ## Importazione documenti asincrona (fix errore caricamento accoglimento ADER)
 - POST /api/documenti/importa → 202 ImportJob {id, stato in_corso}; lettura AI in background (collection import_jobs). GET /api/documenti/importa/{id} → stato in_corso|completato|errore, risultato = ImportazioneOut. Job "in_corso" da oltre 8 minuti → errore.
 - Frontend lib/importa.ts importaDocumento(file): upload + polling ogni 2,5 s (max 9 min), usato da ImportaDocumento e ImportaCoda.
+- Ripresa automatica: il file è salvato nel job (campo data, rimosso a fine lettura). Se il server si riavvia durante la lettura, il primo GET di stato trova il job non in esecuzione (_RUNNING) e la rilancia (max 3 tentativi); timeout per tentativo 6 min. Polling frontend fino a 20 min.
 - Motivo: l'accoglimento ADER con 84 rate richiede ~95 s di lettura; la richiesta sincrona veniva chiusa dal proxy prima della risposta.
 
 ## Account Google dello studio (Emergent connectors)

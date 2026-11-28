@@ -143,6 +143,19 @@ export interface PagamentoIn {
   note_pagamento: string | null;
 }
 
+export interface PagamentoRataIn extends PagamentoIn {
+  scadenza_id: string;
+}
+
+export interface PagamentiIn {
+  pagamenti: PagamentoRataIn[];
+}
+
+export interface PagamentiOut {
+  aggiornate: number;
+  stato_pratica: string;
+}
+
 export interface Riepilogo {
   oggi: string;
   totale_7_giorni: number;

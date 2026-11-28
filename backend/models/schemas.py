@@ -132,6 +132,19 @@ class PagamentoIn(BaseModel):
     note_pagamento: Optional[str] = None
 
 
+class PagamentoRataIn(PagamentoIn):
+    scadenza_id: str
+
+
+class PagamentiIn(BaseModel):
+    pagamenti: list[PagamentoRataIn] = Field(min_length=1, max_length=240)
+
+
+class PagamentiOut(BaseModel):
+    aggiornate: int
+    stato_pratica: str
+
+
 class Riepilogo(BaseModel):
     oggi: str
     totale_7_giorni: float

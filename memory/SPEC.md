@@ -68,6 +68,11 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - Avviso bonario: casella "Ricevuto tramite lo studio" (Pratica.tramite_studio) → 30 giorni invece di 60; GET /api/pratiche/prima-scadenza?data_notifica=&tramite_studio=true → {giorni, data_nominale, data_effettiva}. L'AI imposta tramite_studio se l'atto è stato inviato all'intermediario.
 - 28/11/2026: pratiche BELLAGIO SRL cancellate su richiesta (l'utente le reimporta con il piano AdE). Archivio di nuovo vuoto.
 
+## Registrazione rate pagate (anche pregresse)
+- Scheda cliente → card pratica → "Registra rate pagate" (components/RegistraPagamenti.tsx): elenco rate non pagate, preselezionate quelle scadute, data pagamento = data scadenza (modificabile), clic sul numero = seleziona fino a quella rata, nota unica.
+- POST /api/pratiche/{id}/pagamenti {pagamenti:[{scadenza_id, data_pagamento, note_pagamento}]} → {aggiornate, stato_pratica}; 404 pratica, 422 rata di altra pratica.
+- Dopo ogni pagamento la decadenza viene rivalutata: una pratica Decaduta in automatico torna Attiva (o Completata) se non supera più il limite.
+
 ## Calendario e decadenza
 - `/calendario`: griglia mensile lun→dom, intensità per n. rate/giorno, punti rosso/ambra, toggle "Solo rate da pagare", clic giorno → tabella rate del giorno.
 - Decadenza (lib/decadenza.py): regole per tipo atto in `regole_decadenza` (admin, `/regole`): Cartella n_rate 8 (override per pratica `soglia_decadenza`, es. 5), Avviso Bonario/Accertamento rata_successiva (7 gg prima/ultima rata), Rottamazione tolleranza 5 gg, Altro nessuna. GET /api/decadenza valuta e rende Decaduta in automatico le pratiche Attive oltre il limite (decaduta_auto_at); riportata a mano ad Attiva → decadenza_override, non ridecade. Pannello in dashboard, badge su scheda pratica, sezione nell'email delle 8:00.

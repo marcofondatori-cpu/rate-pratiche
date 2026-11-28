@@ -106,10 +106,17 @@ async def aggiorna_decadenze() -> list[DecadenzaItem]:
         if not c:
             continue
         auto = False
+        res = valuta(p, rate, regole[p["tipo_atto"]], oggi)
+        if p["stato_pratica"] == "Decaduta" and (not res or res[0] != "superato"):
+            # decaduta in automatico ma le rate arretrate risultano ora pagate → torna Attiva (o Completata)
+            tutte = bool(rate) and all(r["stato"] == "Pagata" for r in rate)
+            await db.pratiche.update_one({"id": p["id"], "stato_pratica": "Decaduta"}, {"$set": {
+                "stato_pratica": "Completata" if tutte else "Attiva", "decaduta_auto_at": None,
+                "decadenza_motivo": None, "decadenza_data_limite": None}})
+            p["stato_pratica"] = "Attiva"
         if p["stato_pratica"] == "Decaduta":  # già decaduta in automatico: resta in elenco
             livello, motivo, limite, auto = "superato", p.get("decadenza_motivo") or "Decaduta in automatico", p.get("decadenza_data_limite"), True
         else:
-            res = valuta(p, rate, regole[p["tipo_atto"]], oggi)
             if not res:
                 continue
             livello, motivo, limite = res

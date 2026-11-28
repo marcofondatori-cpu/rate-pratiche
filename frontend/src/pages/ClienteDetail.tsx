@@ -9,6 +9,7 @@ import ClienteFormDialog from "@/components/ClienteFormDialog";
 import { DecadenzaBadge } from "@/components/DecadenzaPanel";
 import DocumentiPratica from "@/components/DocumentiPratica";
 import ConfrontoPianoAde from "@/components/ConfrontoPianoAde";
+import RegistraPagamenti from "@/components/RegistraPagamenti";
 import FieldSelect from "@/components/FieldSelect";
 import ScadenzeTable from "@/components/ScadenzeTable";
 import { apiGet, apiPatch, errorMessage } from "@/lib/api";
@@ -114,6 +115,7 @@ function PraticaCard({ p, scadenze, decadenza }: { p: Pratica; scadenze: Scadenz
           options={STATI_PRATICA.map((s) => ({ value: s, label: `Stato: ${s}` }))}
         />
       </div>
+      <RegistraPagamenti p={p} scadenze={scadenze} />
       <DocumentiPratica praticaId={p.id} />
       <ConfrontoPianoAde p={p} scadenze={scadenze} />
     </div>

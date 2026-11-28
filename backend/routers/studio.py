@@ -9,11 +9,12 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
 from lib.auth import require_staff
+from lib.decadenza import aggiorna_decadenze
 from lib.dates import today_iso
 from lib.db import db
 from lib.rate import genera_piano, prima_scadenza_avviso_bonario
 from models.schemas import (
-    Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentoIn, PianoIn, Pratica,
+    Cliente, ClienteDettaglio, ClienteIn, ClienteListItem, PagamentiIn, PagamentiOut, PagamentoIn, PianoIn, Pratica,
     PraticaDettaglio, PraticaIn, PraticaStatoIn, PrimaScadenzaOut, RataAnteprima, Riepilogo, Scadenza, ScadenzaRow,
 )
 
@@ -296,7 +297,25 @@ async def paga_scadenza(scadenza_id: str, body: PagamentoIn):
     if not doc:
         raise HTTPException(status_code=404, detail="Scadenza non trovata")
     await _sync_stato_pratica(doc["pratica_id"])
+    await aggiorna_decadenze()
     return (await _rows([doc]))[0]
+
+
+@router.post("/pratiche/{pratica_id}/pagamenti", response_model=PagamentiOut)
+async def registra_pagamenti(pratica_id: str, body: PagamentiIn):
+    """Registra in un colpo solo più rate già pagate della stessa pratica (es. rate pregresse)."""
+    if not await db.pratiche.find_one({"id": pratica_id}, {"_id": 1}):
+        raise HTTPException(status_code=404, detail="Pratica non trovata")
+    ids = [x.scadenza_id for x in body.pagamenti]
+    if await db.scadenze.count_documents({"id": {"$in": ids}, "pratica_id": pratica_id}) != len(set(ids)):
+        raise HTTPException(status_code=422, detail="Alcune rate non appartengono a questa pratica")
+    for x in body.pagamenti:
+        await db.scadenze.update_one({"id": x.scadenza_id, "pratica_id": pratica_id}, {"$set": {
+            "stato": "Pagata", "data_pagamento": x.data_pagamento.isoformat(), "note_pagamento": x.note_pagamento}})
+    await _sync_stato_pratica(pratica_id)
+    await aggiorna_decadenze()  # una pratica decaduta in automatico torna Attiva se ora è in regola
+    p = await db.pratiche.find_one({"id": pratica_id}, P)
+    return PagamentiOut(aggiornate=len(set(ids)), stato_pratica=p["stato_pratica"])
 
 
 @router.post("/scadenze/{scadenza_id}/annulla-pagamento", response_model=ScadenzaRow)

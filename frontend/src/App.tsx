@@ -6,6 +6,7 @@ import { SignInPage, SignUpPage } from "@/pages/AuthPages";
 import RegistroAttivitaPage from "@/pages/RegistroAttivita";
 import Piattaforma from "@/pages/Piattaforma";
 import Procedure from "@/pages/Procedure";
+import Esporta from "@/pages/Esporta";
 import Presentazione from "@/pages/Presentazione";
 import Benvenuto from "@/pages/Benvenuto";
 import GestioneAbbonamento from "@/pages/GestioneAbbonamento";
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/abbonamento" element={<GestioneAbbonamento />} />
           <Route path="/piattaforma" element={<Piattaforma />} />
           <Route path="/procedure" element={<Procedure />} />
+          <Route path="/esporta" element={<Esporta />} />
           <Route path="*" element={<Dashboard />} />
         </Route>
       </Routes>

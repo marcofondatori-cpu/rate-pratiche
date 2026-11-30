@@ -211,3 +211,6 @@ UI in italiano. Stack: FastAPI + MongoDB + React (Vite) + Emergent-managed Clerk
 - GET /api/documenti/importa/{job_id}: il collaboratore limitato vede solo i job con creato_da = sua email.
 - GET /api/premio/societa: elenco società Valiani solo per chi vede il premio (403 altrimenti); non più nel bundle frontend.
 - Registro area premio: collezione premio_registro (primo_accesso, download con file); premio_accessi (una riga per utente). Primo accesso = prima chiamata a GET /api/premio/file, email a ADMIN_EMAIL. GET /api/premio/registro solo admin studio fondatore; pulsante "Registro accessi e download" nella tessera premio.
+
+## Esportazione Excel
+- Pagina /esporta (menu "Esporta in Excel", staff). GET /api/esporta/scadenziario -> xlsx con fogli Riepilogo, Clienti, Avvisi bonari, Cartelle esattoriali, Rottamazioni, Altri atti, Piani rateali, Rate, Pagamenti, Collegamenti (cartelle comprese in un atto e altri atti con lo stesso numero). Filtro studio/referente automatico via db.

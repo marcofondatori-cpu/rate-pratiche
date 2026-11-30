@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Show, UserButton, useAuth } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
-import { Building2, LayoutGrid, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
+import { Building2, LayoutGrid, CalendarClock, CalendarDays, CreditCard, Eye, FilePlus2, Files, FileSpreadsheet, History, Landmark, MailCheck, Scale, ShieldCheck, Users } from "lucide-react";
 import { AbbonamentoStudio, NuovoStudio } from "@/components/StudioAccesso";
 import { formatData } from "@/lib/format";
 import Procedure, { CHIAVE_PROCEDURA } from "@/pages/Procedure";
@@ -20,6 +20,7 @@ const NAV = [
   { to: "/pratiche/nuova", label: "Nuova pratica", icon: FilePlus2, testid: "nav-nuova-pratica", end: false },
   { to: "/pratiche/importa", label: "Importa atti", icon: Files, testid: "nav-importa-atti", end: false },
   { to: "/attivita", label: "Registro attività", icon: History, testid: "nav-attivita", end: false },
+  { to: "/esporta", label: "Esporta in Excel", icon: FileSpreadsheet, testid: "nav-esporta", end: false },
 ];
 
 function Brand({ nome, sottotitolo = "Scadenziario rate fiscali" }: { nome?: string; sottotitolo?: string }) {
